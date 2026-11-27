@@ -64,6 +64,9 @@ public class SecurityConfig {
                                 "/api/policies/by-number/{policyNumber}/payments").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/policies/by-number/{policyNumber}/payments")
                                 .authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/recommendations").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/recommendations", "/api/recommendations/{requestId}")
+                                .authenticated()
                         .requestMatchers(policyRegistration).authenticated()
                         .anyRequest().denyAll())
                 .build();
