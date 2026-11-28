@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.healthdekho.controller.CustomerPaymentHistoryController;
 import com.healthdekho.controller.PaymentController;
 
 import jakarta.persistence.PersistenceException;
@@ -20,7 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-@RestControllerAdvice(assignableTypes = PaymentController.class)
+@RestControllerAdvice(assignableTypes = {PaymentController.class, CustomerPaymentHistoryController.class})
 public class PaymentReadExceptionHandler {
 
     @ExceptionHandler(ResponseStatusException.class)

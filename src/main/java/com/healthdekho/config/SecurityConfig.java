@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -47,6 +48,7 @@ public class SecurityConfig {
         };
 
         return http
+                .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
@@ -57,7 +59,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(publicAuthEndpoints).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/policies", "/api/products/available").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/policies", "/api/products/available", "/api/customers/me")
+                                .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/history").authenticated()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/policies/by-number/{policyNumber}",
                                 "/api/policies/by-number/{policyNumber}/installments",

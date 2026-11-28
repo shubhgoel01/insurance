@@ -1,6 +1,7 @@
 package com.healthdekho;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Date;
@@ -68,6 +70,7 @@ class PolicyRegistrationTests {
     private static final LocalDate REGISTRATION_DATE = LocalDate.of(2026, 12, 28);
     private static final LocalDate START_DATE = LocalDate.of(2027, 1, 31);
     private static final BigDecimal PREMIUM = new BigDecimal("100.25");
+    private static final ZoneId KOLKATA = ZoneId.of("Asia/Kolkata");
 
     @Autowired
     private MockMvc mvc;
@@ -129,6 +132,43 @@ class PolicyRegistrationTests {
                 installment(1, "2027-01-31", "2027-02-28"),
                 installment(2, "2027-02-28", "2027-03-28"),
                 installment(3, "2027-03-31", "2027-04-30"));
+    }
+
+    @Test
+    void registersUsingTheProductIdReturnedByTheAvailableCatalog() throws Exception {
+        var customer = saveCustomer(LocalDate.of(1995, 5, 15), "ACTIVE");
+        var product = saveProduct("MONTHLY", 3, true, 18, 65);
+        var catalog = body(mvc.perform(get("/api/products/available")
+                .header(HttpHeaders.AUTHORIZATION, bearer(customer))).andExpect(status().isOk()));
+        var row = catalog.valueStream()
+                .filter(item -> product.getProductCode().equals(item.path("productCode").asText()))
+                .findFirst().orElseThrow();
+        UUID catalogProductId = UUID.fromString(row.path("productId").asText());
+        assertThat(catalogProductId).isEqualTo(product.getProductId());
+
+        var result = body(register(customer, catalogProductId, START_DATE).andExpect(status().isCreated()));
+        assertThat(jdbc.queryForObject("SELECT product_id FROM customer_policy WHERE policy_id = ?", UUID.class,
+                UUID.fromString(result.path("policyId").asText()))).isEqualTo(catalogProductId);
+    }
+
+    @Test
+    void registrationDateAndNumberYearRollOverAtKolkataMidnight() throws Exception {
+        var customer = saveCustomer(LocalDate.of(1995, 5, 15), "ACTIVE");
+        var firstProduct = saveProduct("MONTHLY", 1, true, 18, 65);
+        var secondProduct = saveProduct("MONTHLY", 1, true, 18, 65);
+        LocalDate lastDay = LocalDate.of(2026, 12, 31);
+        Instant kolkataMidnight = Instant.parse("2026-12-31T18:30:00Z");
+
+        when(policyRegistrationClock.instant()).thenReturn(kolkataMidnight.minusSeconds(1));
+        register(customer, firstProduct.getProductId(), lastDay)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.policyNumber", startsWith("HDP-2026-")));
+
+        when(policyRegistrationClock.instant()).thenReturn(kolkataMidnight);
+        assertError(register(customer, secondProduct.getProductId(), lastDay), 400, "Start date cannot be in the past.");
+        register(customer, secondProduct.getProductId(), lastDay.plusDays(1))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.policyNumber", startsWith("HDP-2027-")));
     }
 
     @ParameterizedTest
@@ -354,7 +394,7 @@ class PolicyRegistrationTests {
     }
 
     private void useRegistrationDate(LocalDate date) {
-        when(policyRegistrationClock.getZone()).thenReturn(ZoneOffset.UTC);
+        when(policyRegistrationClock.getZone()).thenReturn(KOLKATA);
         when(policyRegistrationClock.instant()).thenReturn(date.atTime(12, 0).toInstant(ZoneOffset.UTC));
     }
 

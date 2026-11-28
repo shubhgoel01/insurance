@@ -1,12 +1,15 @@
 package com.healthdekho;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -15,7 +18,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.healthdekho.entity.Customer;
 import com.healthdekho.repository.CustomerRepository;
 import com.healthdekho.security.JwtService;
 
@@ -31,7 +37,7 @@ import com.healthdekho.security.JwtService;
 @Transactional
 class CustomerLoginTests {
 
-    private static final String PASSWORD = "customer-login-test-password";
+    private static final String PASSWORD = "LogInTest1!";
     private static final String BCRYPT_LIMIT_PASSWORD = "\u00e9".repeat(36);
 
     @Autowired
@@ -45,6 +51,9 @@ class CustomerLoginTests {
 
     @Autowired
     private CustomerRepository customerRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     private final String email = UUID.randomUUID() + "@example.com";
 
@@ -98,7 +107,7 @@ class CustomerLoginTests {
 
     @Test
     void acceptsExactly72Utf8PasswordBytes() throws Exception {
-        register(BCRYPT_LIMIT_PASSWORD);
+        saveLegacyCustomer(BCRYPT_LIMIT_PASSWORD);
 
         login(email, BCRYPT_LIMIT_PASSWORD)
                 .andExpect(status().isOk())
@@ -107,12 +116,29 @@ class CustomerLoginTests {
 
     @Test
     void rejects73Utf8PasswordBytes() throws Exception {
-        register(BCRYPT_LIMIT_PASSWORD);
+        saveLegacyCustomer(BCRYPT_LIMIT_PASSWORD);
 
         login(email, BCRYPT_LIMIT_PASSWORD + "x")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Password must be at most 72 bytes in UTF-8 for BCrypt."))
                 .andExpect(jsonPath("$.accessToken").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void legacyCustomerWithNullPhoneCanSignInAndReadTheirProfile() throws Exception {
+        String legacyPassword = "old-password";
+        saveLegacyCustomer(legacyPassword);
+        String body = login(email, legacyPassword).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String accessToken = objectMapper.readTree(body).path("accessToken").asText();
+
+        mvc.perform(get("/api/customers/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.phone").value(nullValue()));
+        mvc.perform(get("/api/policies").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
     }
 
     @Test
@@ -139,10 +165,24 @@ class CustomerLoginTests {
                 .put("fullName", "Test Customer")
                 .put("email", email)
                 .put("password", password)
-                .put("dateOfBirth", "1995-05-15");
+                .put("dateOfBirth", "1995-05-15")
+                .put("phone", "9876543210");
         String body = postJson("/api/auth/register", request).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body);
+    }
+
+    private void saveLegacyCustomer(String password) {
+        Instant now = Instant.now();
+        var customer = new Customer();
+        customer.setFullName("Legacy Customer");
+        customer.setEmail(email);
+        customer.setDateOfBirth(LocalDate.of(1995, 5, 15));
+        customer.setPasswordHash(passwordEncoder.encode(password));
+        customer.setCustomerStatus("ACTIVE");
+        customer.setCreatedAt(now);
+        customer.setUpdatedAt(now);
+        customerRepository.saveAndFlush(customer);
     }
 
     private ResultActions login(String address, String password) throws Exception {

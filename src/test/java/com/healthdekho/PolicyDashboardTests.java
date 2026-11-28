@@ -1,11 +1,13 @@
 package com.healthdekho;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -13,8 +15,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +64,57 @@ class PolicyDashboardTests {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private Clock policyRegistrationClock;
+
+    @Test
+    void policyRegistrationClockUsesKolkata() {
+        assertThat(policyRegistrationClock.getZone()).isEqualTo(ZoneId.of("Asia/Kolkata"));
+    }
+
+    @Test
+    void profileReturnsOnlyTheJwtSubjectsFields() throws Exception {
+        Customer customer = saveCustomer();
+        customer.setPhone("9876543210");
+        Customer other = saveCustomer();
+        entityManager.clear();
+        String token = jwtService.generateAccessToken(customer.getCustomerId(), other.getEmail());
+
+        mvc.perform(get("/api/customers/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .header("X-Customer-Id", other.getCustomerId().toString())
+                        .param("customerId", other.getCustomerId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"fullName":"Dashboard Test Customer","dateOfBirth":"1995-05-15",
+                         "email":"%s","phone":"9876543210"}
+                        """.formatted(customer.getEmail()), JsonCompareMode.STRICT));
+
+        mvc.perform(get("/api/customers/me").header(HttpHeaders.AUTHORIZATION, bearer(other)))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"fullName":"Dashboard Test Customer","dateOfBirth":"1995-05-15","email":"%s","phone":null}
+                        """.formatted(other.getEmail()), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void profileRejectsInactiveAndMissingCustomersAndNonGetMethods() throws Exception {
+        Customer active = saveCustomer();
+        Customer inactive = saveCustomer();
+        inactive.setCustomerStatus("INACTIVE");
+        customerRepository.flush();
+        String missing = "Bearer " + jwtService.generateAccessToken(UUID.randomUUID(), active.getEmail());
+
+        for (String authorization : new String[]{bearer(inactive), missing}) {
+            mvc.perform(get("/api/customers/me").header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpect(content().string(""));
+        }
+        mvc.perform(post("/api/customers/me").header(HttpHeaders.AUTHORIZATION, bearer(active)))
+                .andExpect(status().isForbidden());
+    }
 
     @Test
     void myPoliciesUsesTheAuthenticatedOwnerAndLinkedProductMetadata() throws Exception {
@@ -119,6 +175,7 @@ class PolicyDashboardTests {
                         registeredByOther.getProductCode())))
                 .andExpect(jsonPath("$[*].productCode", not(hasItem(registeredByCustomer.getProductCode()))))
                 .andExpect(jsonPath("$[*].productCode", not(hasItem(inactive.getProductCode()))))
+                .andExpect(jsonPath(availableRow + ".productId", contains(available.getProductId().toString())))
                 .andExpect(jsonPath(availableRow + ".policyName", contains(available.getPolicyName())))
                 .andExpect(jsonPath(availableRow + ".policyType", contains(available.getPolicyType())))
                 .andExpect(jsonPath(availableRow + ".termMonths", contains(available.getTermMonths())))
@@ -142,7 +199,7 @@ class PolicyDashboardTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/policies", "/api/products/available"})
+    @ValueSource(strings = {"/api/policies", "/api/products/available", "/api/customers/me"})
     void dashboardRoutesRejectMissingTokens(String route) throws Exception {
         mvc.perform(get(route))
                 .andExpect(status().isUnauthorized())
@@ -150,7 +207,7 @@ class PolicyDashboardTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/policies", "/api/products/available"})
+    @ValueSource(strings = {"/api/policies", "/api/products/available", "/api/customers/me"})
     void dashboardRoutesRejectInvalidTokens(String route) throws Exception {
         mvc.perform(get(route).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized());

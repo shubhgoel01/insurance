@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.healthdekho.dto.request.PaymentRequest;
+import com.healthdekho.dto.response.CustomerPaymentHistoryResponse;
 import com.healthdekho.dto.response.PaymentAllocationResponse;
 import com.healthdekho.dto.response.PaymentResponse;
 import com.healthdekho.dto.response.PaymentSubmissionResponse;
@@ -84,8 +86,19 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    public CustomerPaymentHistoryResponse.Page getCustomerPaymentHistory(UUID customerId, Pageable pageable) {
+        var history = paymentRepository.findCustomerHistory(customerId, pageable);
+        return new CustomerPaymentHistoryResponse.Page(history.getContent(), history.getNumber(),
+                history.getSize(), history.hasNext());
+    }
+
+    @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PaymentSubmissionResponse submitPayment(String policyNumber, UUID customerId, PaymentRequest request) {
+        if (businessTime.isOverrideActive()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Payment submissions are disabled while the development business-date override is active.");
+        }
         Policy policy = findOwnedPolicy(policyNumber, customerId);
         var installments = installmentRepository.findSchedule(policy.getPolicyId(), customerId);
         var selectedNumbers = new HashSet<>(request.installmentNumbers());
@@ -187,7 +200,7 @@ public class PaymentServiceImpl implements PaymentService {
             var balance = calculator.balance(snapshot, businessDate);
             var response = new PremiumInstallmentResponse(snapshot.installmentNumber(), snapshot.scheduledAmount(),
                     snapshot.dueDate(), snapshot.gracePeriodEndDate(), balance.effectiveStatus(),
-                    balance.outstandingPremium());
+                    balance.outstandingPremium(), balance.applicablePenalty());
             return new InstallmentRead(response, snapshot.premiumPaid());
         }).toList();
     }

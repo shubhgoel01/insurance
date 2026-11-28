@@ -1,0 +1,101 @@
+.data-table-scroll {
+  overflow-x: auto;
+  border-radius: 0 0 .95rem .95rem;
+}
+
+.data-table-scroll:focus-visible { outline-offset: -3px; }
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .875rem;
+  text-align: left;
+}
+
+.data-table th,
+.data-table td {
+  padding: .8rem .75rem;
+  border-top: 1px solid var(--border);
+}
+
+.data-table tr > :first-child { padding-inline-start: 1.25rem; }
+.data-table tr > :last-child { padding-inline-end: 1.25rem; }
+
+.data-table thead {
+  background: #f1f5f8;
+  color: var(--navy);
+  line-height: 1.3;
+}
+
+.data-table tbody th {
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.data-table .data-table-number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table a { font-weight: 650; }
+.data-table-label { display: none; }
+
+.register-policy-link {
+  display: inline-block;
+  padding: .35rem .7rem;
+  border: 1px solid #b3dcd5;
+  border-radius: .45rem;
+  background: #edf8f6;
+  text-decoration: none;
+}
+
+.register-policy-link:hover { background: #def1ee; }
+
+@media (max-width: 720px) {
+  .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr { display: block; }
+
+  .data-table tbody tr {
+    padding: .6rem 1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .data-table tbody th,
+  .data-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: baseline;
+    gap: .65rem;
+    padding: .35rem 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .data-table tbody tr > :first-child,
+  .data-table tbody tr > :last-child { padding-inline: 0; }
+
+  .data-table-label {
+    display: block;
+    color: var(--muted);
+    font-weight: 600;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .data-table-value {
+    overflow-wrap: anywhere;
+    text-align: right;
+    white-space: normal;
+  }
+}

@@ -55,7 +55,7 @@ import jakarta.persistence.EntityManager;
 @Transactional
 class JwtAuthenticationFilterTests {
 
-    private static final String DENIED_ROUTE = "/api/customers/me";
+    private static final String DENIED_ROUTE = "/api/customers/other";
 
     @Autowired
     private MockMvc mvc;
@@ -206,8 +206,8 @@ class JwtAuthenticationFilterTests {
         mvc.perform(post("/api/auth/register").header(HttpHeaders.AUTHORIZATION, "Bearer stale")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"fullName":"Test Customer","email":"%s","password":"test-password",
-                                 "dateOfBirth":"1995-05-15"}
+                                {"fullName":"Test Customer","email":"%s","password":"JwtTest1!",
+                                 "dateOfBirth":"1995-05-15","phone":"9876543210"}
                                 """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andExpect(result -> assertThat(result.getRequest().getSession(false)).isNull());
@@ -215,7 +215,7 @@ class JwtAuthenticationFilterTests {
         mvc.perform(post("/api/auth/login").header(HttpHeaders.AUTHORIZATION, "Bearer stale")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"%s","password":"test-password"}
+                                {"email":"%s","password":"JwtTest1!"}
                                 """.formatted(email)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))

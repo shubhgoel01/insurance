@@ -11,5 +11,6 @@ public record PremiumInstallmentResponse(
         LocalDate dueDate,
         LocalDate gracePeriodEndDate,
         PaymentStatus paymentStatus,
-        BigDecimal outstandingPremium) {
+        BigDecimal outstandingPremium,
+        BigDecimal applicablePenalty) {
 }

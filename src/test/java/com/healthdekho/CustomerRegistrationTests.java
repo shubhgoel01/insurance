@@ -51,7 +51,7 @@ import com.healthdekho.repository.CustomerRepository;
 @ExtendWith(OutputCaptureExtension.class)
 class CustomerRegistrationTests {
 
-    private static final String PASSWORD = "registration-test-password";
+    private static final String PASSWORD = "Register1!";
     private static final String PHONE = "+919876543210";
 
     @Autowired
@@ -113,16 +113,6 @@ class CustomerRegistrationTests {
     }
 
     @Test
-    void acceptsRegistrationWithoutPhone() throws Exception {
-        ObjectNode request = validRequest();
-        request.remove("phone");
-
-        register(request).andExpect(status().isCreated());
-
-        assertThat(jdbc.queryForObject("SELECT phone FROM customer WHERE email = ?", String.class, email)).isNull();
-    }
-
-    @Test
     void rejectsDuplicateEmail() throws Exception {
         register(validRequest()).andExpect(status().isCreated());
 
@@ -179,15 +169,52 @@ class CustomerRegistrationTests {
                 .doesNotContain("private-customer", "private-hash", email, PASSWORD);
     }
 
-    @Test
-    void rejectsInvalidEmail() throws Exception {
-        register(validRequest().put("email", "invalid-email"))
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid-email", "test@gmail", "test@gmail.c", "test@gmail.1n",
+            "test@gmail.", "test@-gmail.com", "test..name@gmail.com"})
+    void rejectsInvalidEmail(String address) throws Exception {
+        register(validRequest().put("email", address))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.email").value("Email must be a valid email address."));
+                .andExpect(jsonPath("$.errors.email").value(containsString("valid email address")));
+
+        verify(customerRepository, never()).existsByEmail(anyString());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"fullName", "email", "password", "dateOfBirth"})
+    @ValueSource(strings = {"gmail.com", "gmail.in", "gmail.co.in", "example.org", "example.travel", "example.xn--p1ai"})
+    void acceptsValidEmailSuffixes(String domain) throws Exception {
+        String address = UUID.randomUUID() + ".test@" + domain;
+        register(validRequest().put("email", address))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value(address));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9876543210", "+919876543210"})
+    void acceptsIndianMobileNumbers(String phone) throws Exception {
+        register(validRequest().put("phone", phone))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.phone").value(phone));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "987654321", "98765432101", "987654321a",
+            "+929876543210", "+91 9876543210", "1234567890"})
+    void rejectsInvalidMobileNumbers(String phone) throws Exception {
+        register(validRequest().put("phone", phone))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phone").value(containsString("10-digit Indian mobile number")));
+    }
+
+    @Test
+    void rejectsNullPhone() throws Exception {
+        register(validRequest().putNull("phone"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phone").value("Phone number is required."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fullName", "email", "password", "dateOfBirth", "phone"})
     void rejectsMissingRequiredField(String field) throws Exception {
         ObjectNode request = validRequest();
         request.remove(field);
@@ -209,7 +236,8 @@ class CustomerRegistrationTests {
     void rejectsNulBeforeAccessingTheDatabase(String field) throws Exception {
         register(validRequest().put(field, "value" + (char) 0))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors." + field).value(containsString("must not contain NUL characters")));
+                .andExpect(jsonPath("$.errors." + field).value(containsString(
+                        "phone".equals(field) ? "10-digit Indian mobile number" : "must not contain NUL characters")));
 
         verify(customerRepository, never()).existsByEmail(anyString());
         verify(customerRepository, never()).saveAndFlush(any());
@@ -242,9 +270,9 @@ class CustomerRegistrationTests {
                 .andExpect(jsonPath("$.errors.dateOfBirth").value("Provide a valid date in YYYY-MM-DD format."));
     }
 
-    @Test
-    void acceptsPasswordAtBcryptByteLimit() throws Exception {
-        String password = "\u00e9".repeat(36);
+    @ParameterizedTest
+    @ValueSource(strings = {"Abcdef1!", "Abcdefghijklmn1!"})
+    void acceptsAllFivePasswordRequirementsAndHashesTheExactPassword(String password) throws Exception {
         register(validRequest().put("password", password)).andExpect(status().isCreated());
 
         String hash = jdbc.queryForObject("SELECT password_hash FROM customer WHERE email = ?", String.class, email);
@@ -252,10 +280,30 @@ class CustomerRegistrationTests {
     }
 
     @Test
-    void rejectsPasswordBeyondBcryptByteLimit() throws Exception {
-        register(validRequest().put("password", "\u00e9".repeat(36) + "x"))
+    void countsUnicodeCodePointsRatherThanUtf16Units() throws Exception {
+        String mixedUnicode = "\u00c9a\u0663";
+        String symbol = "\uD83E\uDD1D";
+        register(validRequest().put("password", mixedUnicode + symbol.repeat(4)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Password must be at most 72 bytes in UTF-8 for BCrypt."));
+                .andExpect(jsonPath("$.errors.password").exists());
+        register(validRequest().put("password", mixedUnicode + symbol.repeat(13)))
+                .andExpect(status().isCreated());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Abc1!aa", "Abcdefghijklmno1!", "abcdef1!", "ABCDEF1!", "Abcdefg!", "Abcdef12",
+            "Abcdef1 ", "   ", ""})
+    void rejectsEachUnmetPasswordRequirementBeforeHashingOrDatabaseAccess(String password, CapturedOutput output)
+            throws Exception {
+        register(validRequest().put("password", password))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(containsString("Use 8 to 16 characters")));
+
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(customerRepository, never()).existsByEmail(anyString());
+        if (!password.isBlank()) {
+            assertThat(output.getAll()).doesNotContain(password);
+        }
     }
 
     private ObjectNode validRequest() {

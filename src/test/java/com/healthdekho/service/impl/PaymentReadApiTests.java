@@ -58,6 +58,7 @@ import jakarta.persistence.EntityManager;
 class PaymentReadApiTests {
 
     private static final String ROUTE = "/api/policies/by-number/{policyNumber}";
+    private static final String CUSTOMER_HISTORY = "/api/payments/history";
     private static final LocalDate DUE_DATE = LocalDate.of(2026, 10, 26);
     private static final Instant KOLKATA_MIDNIGHT = Instant.parse("2026-11-26T18:30:00Z");
     private static final BigDecimal INSTALLMENT_AMOUNT = new BigDecimal("100.00");
@@ -123,11 +124,15 @@ class PaymentReadApiTests {
         saveInstallment(policy, 2, DUE_DATE.plusMonths(1), "100.00");
         flushFixtures();
         String authorization = bearer(customer.getCustomerId());
-        useBusinessInstant(KOLKATA_MIDNIGHT.minusSeconds(1));
 
-        mvc.perform(get(ROUTE + "/installments", policy.getPolicyNumber()).header(HttpHeaders.AUTHORIZATION, authorization))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].paymentStatus").value("PARTIALLY_PAID"));
+        for (Instant instant : new Instant[]{KOLKATA_MIDNIGHT.minusSeconds(86_401), KOLKATA_MIDNIGHT.minusSeconds(1)}) {
+            useBusinessInstant(instant);
+            mvc.perform(get(ROUTE + "/installments", policy.getPolicyNumber())
+                            .header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].paymentStatus").value("PARTIALLY_PAID"))
+                    .andExpect(jsonPath("$[0].applicablePenalty").value(0));
+        }
 
         useBusinessInstant(KOLKATA_MIDNIGHT);
         mvc.perform(get(ROUTE + "/installments", policy.getPolicyNumber()).header(HttpHeaders.AUTHORIZATION, authorization))
@@ -135,17 +140,47 @@ class PaymentReadApiTests {
                 .andExpect(content().json("""
                         [
                           {"installmentNumber":1,"scheduledPremiumAmount":100.00,"dueDate":"2026-10-26",
-                           "gracePeriodEndDate":"2026-11-26","paymentStatus":"OVERDUE","outstandingPremium":70.00},
+                           "gracePeriodEndDate":"2026-11-26","paymentStatus":"OVERDUE","outstandingPremium":70.00,
+                           "applicablePenalty":7.00},
                           {"installmentNumber":2,"scheduledPremiumAmount":100.00,"dueDate":"2026-11-26",
-                           "gracePeriodEndDate":"2026-12-26","paymentStatus":"PAID","outstandingPremium":0.00},
+                           "gracePeriodEndDate":"2026-12-26","paymentStatus":"PAID","outstandingPremium":0.00,
+                           "applicablePenalty":0.00},
                           {"installmentNumber":3,"scheduledPremiumAmount":100.00,"dueDate":"2026-12-26",
-                           "gracePeriodEndDate":"2027-01-26","paymentStatus":"PENDING","outstandingPremium":100.00}
+                           "gracePeriodEndDate":"2027-01-26","paymentStatus":"PENDING","outstandingPremium":100.00,
+                           "applicablePenalty":0.00}
                         ]
                         """, JsonCompareMode.STRICT));
         flushFixtures();
         PremiumInstallment stored = entityManager.find(PremiumInstallment.class, partial.getInstallmentId());
         assertThat(stored.getPaymentStatus()).isEqualTo("PENDING");
         assertThat(stored.getPaidAmount()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void scheduleRoundsOutstandingPrincipalPenaltyAndSuppressesItAfterAnyLatePayment() throws Exception {
+        Customer customer = saveCustomer("ACTIVE");
+        Policy policy = savePolicy(customer, "300.00");
+        var previouslyLate = saveInstallment(policy, 1, DUE_DATE, "89.95");
+        var firstLate = saveInstallment(policy, 2, DUE_DATE, "89.95");
+        saveInstallment(policy, 3, DUE_DATE, "100.00");
+        savePayment(previouslyLate, UUID.randomUUID().toString(), "89.95", "0.00", KOLKATA_MIDNIGHT);
+        savePayment(firstLate, UUID.randomUUID().toString(), "89.95", "0.00", KOLKATA_MIDNIGHT.minusSeconds(1));
+        flushFixtures();
+
+        mvc.perform(get(ROUTE + "/installments", policy.getPolicyNumber())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(customer.getCustomerId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].paymentStatus").value("OVERDUE"))
+                .andExpect(jsonPath("$[0].applicablePenalty").value(0))
+                .andExpect(jsonPath("$[1].outstandingPremium").value(10.05))
+                .andExpect(jsonPath("$[1].applicablePenalty").value(1.01))
+                .andExpect(jsonPath("$[2].paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$[2].applicablePenalty").value(0));
+
+        flushFixtures();
+        assertThat(entityManager.createQuery("""
+                select count(payment) from Payment payment where payment.installment.policy.policyId = :policyId
+                """, Long.class).setParameter("policyId", policy.getPolicyId()).getSingleResult()).isEqualTo(2L);
     }
 
     @Test
@@ -172,6 +207,102 @@ class PaymentReadApiTests {
                            "transactionReference":"%s-C","paymentMethod":"UPI"}
                         ]
                         """.formatted(reference, reference, reference), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void customerHistoryPaginatesAcrossOwnedPoliciesInGlobalOrder() throws Exception {
+        Customer customer = saveCustomer("ACTIVE");
+        Customer other = saveCustomer("ACTIVE");
+        Policy first = savePolicy(customer, "100.00");
+        Policy second = savePolicy(customer, "100.00");
+        Policy foreign = savePolicy(other, "100.00");
+        PremiumInstallment firstInstallment = saveInstallment(first, 1, DUE_DATE, "49.00");
+        PremiumInstallment secondInstallment = saveInstallment(second, 1, DUE_DATE, "26.00");
+        PremiumInstallment foreignInstallment = saveInstallment(foreign, 1, DUE_DATE, "35.00");
+        String reference = UUID.randomUUID().toString();
+        savePayment(firstInstallment, reference + "-B", "35.00", "5.00", KOLKATA_MIDNIGHT);
+        savePayment(secondInstallment, reference + "-A", "26.00", "0.00", KOLKATA_MIDNIGHT);
+        savePayment(firstInstallment, reference + "-C", "19.00", "0.00", KOLKATA_MIDNIGHT.minusSeconds(1));
+        savePayment(foreignInstallment, reference + "-D", "35.00", "0.00", KOLKATA_MIDNIGHT.plusSeconds(1));
+        flushFixtures();
+
+        mvc.perform(get(CUSTOMER_HISTORY).param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(customer.getCustomerId())))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"page":0,"size":2,"hasNext":true,"items":[
+                          {"policyNumber":"%s","paymentDate":"2026-11-27","amountPaid":26.00,"penaltyAmount":0.00,
+                           "transactionReference":"%s-A","paymentMethod":"UPI"},
+                          {"policyNumber":"%s","paymentDate":"2026-11-27","amountPaid":35.00,"penaltyAmount":5.00,
+                           "transactionReference":"%s-B","paymentMethod":"UPI"}
+                        ]}
+                        """.formatted(second.getPolicyNumber(), reference, first.getPolicyNumber(), reference), JsonCompareMode.STRICT));
+        mvc.perform(get(CUSTOMER_HISTORY).param("size", "2").param("page", "1")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(customer.getCustomerId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].transactionReference").value(reference + "-C"));
+        mvc.perform(get(CUSTOMER_HISTORY).param("customerId", customer.getCustomerId().toString())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(other.getCustomerId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].policyNumber").value(foreign.getPolicyNumber()))
+                .andExpect(jsonPath("$.items[0].transactionReference").value(reference + "-D"));
+    }
+
+    @Test
+    void customerHistoryHandlesEmptyHistoryInvalidPaginationAndAuthentication() throws Exception {
+        Customer customer = saveCustomer("ACTIVE");
+        Customer inactive = saveCustomer("INACTIVE");
+        flushFixtures();
+        String token = bearer(customer.getCustomerId());
+
+        mvc.perform(get(CUSTOMER_HISTORY).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"items":[],"page":0,"size":20,"hasNext":false}
+                        """, JsonCompareMode.STRICT));
+        mvc.perform(get(CUSTOMER_HISTORY).param("size", "101").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(CUSTOMER_HISTORY).param("page", "not-a-number").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(CUSTOMER_HISTORY)).andExpect(status().isUnauthorized());
+        mvc.perform(get(CUSTOMER_HISTORY).header(HttpHeaders.AUTHORIZATION, expiredBearer(customer.getCustomerId())))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(CUSTOMER_HISTORY).header(HttpHeaders.AUTHORIZATION, bearer(inactive.getCustomerId())))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void simulatedBusinessDateAffectsReadsAndBlocksPaymentWrites() throws Exception {
+        Customer customer = saveCustomer("ACTIVE");
+        Policy policy = savePolicy(customer, "100.00");
+        PremiumInstallment installment = saveInstallment(policy, 1, DUE_DATE, "0.00");
+        flushFixtures();
+        String token = bearer(customer.getCustomerId());
+        var simulatedTime = new PaymentBusinessTime(Clock.fixed(KOLKATA_MIDNIGHT, ZoneOffset.UTC),
+                DUE_DATE.plusMonths(1).plusDays(2));
+        when(businessTime.capture()).thenReturn(simulatedTime.capture());
+        when(businessTime.isOverrideActive()).thenReturn(true);
+
+        mvc.perform(get(ROUTE + "/installments", policy.getPolicyNumber()).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].paymentStatus").value("OVERDUE"))
+                .andExpect(jsonPath("$[0].applicablePenalty").value(10.00));
+        mvc.perform(post(ROUTE + "/payments", policy.getPolicyNumber()).header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"installmentNumbers":[1],"amount":110.00,"paymentMethod":"UPI"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("Payment submissions are disabled while the development business-date override is active."));
+        mvc.perform(get(CUSTOMER_HISTORY).header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+        assertThat(entityManager.find(PremiumInstallment.class, installment.getInstallmentId()).getPaidAmount())
+                .isEqualByComparingTo("0.00");
     }
 
     @Test

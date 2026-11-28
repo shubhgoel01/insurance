@@ -65,8 +65,8 @@ public class PolicyServiceImpl implements PolicyService {
     @Override
     public List<AvailableInsuranceProductResponse> getAvailableProducts(UUID customerId) {
         return productRepository.findAvailableForCustomer(customerId).stream()
-                .map(product -> new AvailableInsuranceProductResponse(product.getProductCode(), product.getPolicyName(),
-                        product.getPolicyType(), product.getTermMonths(), product.getSumInsured(),
+                .map(product -> new AvailableInsuranceProductResponse(product.getProductId(), product.getProductCode(),
+                        product.getPolicyName(), product.getPolicyType(), product.getTermMonths(), product.getSumInsured(),
                         product.getPremiumFrequency(), product.getPremiumAmount()))
                 .toList();
     }

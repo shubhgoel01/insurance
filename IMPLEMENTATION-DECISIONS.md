@@ -29,13 +29,16 @@ Entries marked **Pending clarification** describe open decisions. **Deferred** i
 
 | Endpoint | Request | Successful response |
 |---|---|---|
-| `POST /api/auth/register` | `fullName`, `email`, `password`, `dateOfBirth`, and optional `phone` | `201 Created` with `customerId`, `fullName`, `email`, `dateOfBirth`, `phone`, `customerStatus`, `createdAt`, and `updatedAt` |
+| `POST /api/auth/register` | Required `fullName`, `email`, `password`, `dateOfBirth`, and `phone` | `201 Created` with `customerId`, `fullName`, `email`, `dateOfBirth`, `phone`, `customerStatus`, `createdAt`, and `updatedAt` |
 | `POST /api/auth/login` | `email` and `password` | `200 OK` with `accessToken`, `tokenType` (`Bearer`), and `expiresIn` (`900` seconds) |
+| `GET /api/customers/me` | Valid Bearer JWT | `200 OK` with `fullName`, `dateOfBirth`, `email`, and `phone` (nullable) |
 
-- Registration validates required fields, email format, and non-future DOB. It rejects NUL characters in `fullName` and `phone`, hashes the password with BCrypt, and creates an `ACTIVE` customer. Duplicate email returns `409`. Registration and login reject passwords over 72 UTF-8 bytes. Response DTOs omit the raw password and hash. [Auth controller](src/main/java/com/healthdekho/controller/AuthController.java) · [Registration request](src/main/java/com/healthdekho/dto/request/CustomerRegistrationRequest.java) · [Auth service](src/main/java/com/healthdekho/service/impl/AuthServiceImpl.java)
+- Registration requires a dotted email domain with a suffix of at least two characters, a non-future DOB, and an Indian mobile number starting with 6–9 with optional `+91`. New passwords must contain 8–16 Unicode code points, including uppercase, lowercase, a digit, and punctuation or a symbol. Registration rejects NUL in `fullName` and `phone`, hashes the password with BCrypt, and creates an `ACTIVE` customer. Duplicate email returns `409`. Registration and login retain the 72 UTF-8 byte BCrypt limit. Existing passwords and null phone numbers remain usable for existing customers. Response DTOs omit the raw password and hash. [Auth controller](src/main/java/com/healthdekho/controller/AuthController.java) · [Registration request](src/main/java/com/healthdekho/dto/request/CustomerRegistrationRequest.java) · [Auth service](src/main/java/com/healthdekho/service/impl/AuthServiceImpl.java)
 - Login verifies the stored BCrypt credentials with Spring Security. An unknown email, incorrect password, or inactive customer receives the same generic `401`. The token is signed with HS256 and expires after 15 minutes. Claims are `sub` (customer UUID), `email` (informational), `iat`, and `exp`. The server requires a `JWT_SECRET` containing at least 32 random bytes encoded in standard Base64. [Auth errors](src/main/java/com/healthdekho/exception/GlobalExceptionHandler.java) · [JWT service](src/main/java/com/healthdekho/security/JwtService.java)
-- Registration and login are public. `GET /api/policies`, `GET /api/products/available`, and `POST /api/policies` require authentication. The JWT filter validates the token and looks up the customer by `sub`. Only a customer with status exactly `ACTIVE` becomes authenticated. The filter sets the customer UUID as the Spring Security principal. Ownership comes from that principal. [Security configuration](src/main/java/com/healthdekho/config/SecurityConfig.java) · [JWT filter](src/main/java/com/healthdekho/security/JwtAuthenticationFilter.java)
-- Missing, invalid, or expired Bearer credentials receive `401` on the protected routes. A valid token for an inactive or deleted customer receives `401` on dashboard GETs. On `POST /api/policies`, an inactive customer receives `403` and a deleted customer receives `404`. [JWT filter](src/main/java/com/healthdekho/security/JwtAuthenticationFilter.java)
+- Registration and login are public. The profile, policy, product, recommendation, and payment routes require authentication. The JWT filter validates the token and looks up the customer by `sub`. Only a customer with status exactly `ACTIVE` becomes authenticated. The filter sets the customer UUID as the Spring Security principal. Ownership comes from that principal. [Security configuration](src/main/java/com/healthdekho/config/SecurityConfig.java) · [JWT filter](src/main/java/com/healthdekho/security/JwtAuthenticationFilter.java)
+- Missing, invalid, or expired Bearer credentials receive `401` on the protected routes. A valid token for an inactive or deleted customer receives an empty `401` with `WWW-Authenticate: Bearer` on protected reads, including `GET /api/customers/me`. On `POST /api/policies`, an inactive customer receives `403` and a deleted customer receives `404`. [JWT filter](src/main/java/com/healthdekho/security/JwtAuthenticationFilter.java)
+
+**Profile API implementation decision.** The assessment requires customer name, DOB, and contact information to be prepopulated in the FR-3 form. The approved profile endpoint supports that requirement and reads the four profile fields from PostgreSQL using only the authenticated principal. [Profile controller](src/main/java/com/healthdekho/controller/CustomerProfileController.java)
 
 **Frontend implications.** Send `Authorization: Bearer <accessToken>` with protected requests. The response from login supplies a token, and React is responsible for the dashboard redirect. **Pending clarification** — token storage, client behavior after expiry, and browser origin or proxy configuration. The current backend has neither a refresh endpoint nor a configured CORS policy. [Auth controller](src/main/java/com/healthdekho/controller/AuthController.java) · [CORS config stub](src/main/java/com/healthdekho/config/CorsConfig.java)
 
@@ -48,11 +51,11 @@ Entries marked **Pending clarification** describe open decisions. **Deferred** i
 | Endpoint | Fields | Selection and data sources |
 |---|---|---|
 | `GET /api/policies` | `policyNumber`, `policyName`, `policyType`, `termMonths`, `startDate`, `maturityDate`, `premiumFrequency`, `premiumAmount`, `sumInsured`, `policyStatus` | Lists policies owned by the JWT customer UUID. Fetches name, type, and term from the linked catalog product in the same query. Dates, financial values, frequency, and status come from the policy row. |
-| `GET /api/products/available` | `productCode`, `policyName`, `policyType`, `termMonths`, `sumInsured`, `premiumFrequency`, `premiumAmount` | Lists active catalog products with no policy for the authenticated customer and product pair. A policy held by another customer leaves the product available. Entry-age validation belongs to FR-3. |
+| `GET /api/products/available` | `productId` (UUID), `productCode`, `policyName`, `policyType`, `termMonths`, `sumInsured`, `premiumFrequency`, `premiumAmount` | Lists active catalog products with no policy for the authenticated customer and product pair. A policy held by another customer leaves the product available. Entry-age validation belongs to FR-3. |
 
 [Dashboard controller](src/main/java/com/healthdekho/controller/PolicyController.java) · [Policy repository](src/main/java/com/healthdekho/repository/PolicyRepository.java) · [Product repository](src/main/java/com/healthdekho/repository/InsuranceProductRepository.java) · [Policy response](src/main/java/com/healthdekho/dto/response/PolicyResponse.java) · [Available product response](src/main/java/com/healthdekho/dto/response/AvailableInsuranceProductResponse.java)
 
-**Frontend implications.** Render the returned rows and handle empty arrays. The product response carries `productCode`, while policy registration requires `productId`. **Pending clarification** — how React will resolve a selected product to its UUID, and whether dashboard sorting or pagination needs a contract.
+**Frontend integration decision.** Render the returned rows and handle empty arrays. Use the catalog entity's `productId` directly in the existing policy registration request and display `productCode` in the assessment table. **Pending clarification** — whether dashboard sorting or pagination needs a contract.
 
 ## E. FR-2 — AI insurance recommendations
 
@@ -89,7 +92,7 @@ Entries marked **Pending clarification** describe open decisions. **Deferred** i
 - Default `startDate` to today and let the customer edit it to today or a future date. Past start dates are invalid.
 - Display maturity and total premium calculated by the backend, surface backend validation errors, and display the successful policy number and confirmation message.
 
-**Pending clarification** — how React will retrieve the authenticated profile, resolve a product UUID from the FR-1 available-product listing, and whether it will get a backend calculation preview before submission. Recommendation responses already provide the product UUID for the FR-2 handoff. The current backend returns authoritative calculated values after successful registration. FR-3 currently determines today and the registration year with the server's default time zone. Frontend and deployment time-zone alignment is pending. [Policy registration clock](src/main/java/com/healthdekho/config/PolicyRegistrationConfig.java) · [Policy registration service](src/main/java/com/healthdekho/service/impl/PolicyServiceImpl.java)
+**Confirmed implementation decisions.** Load the authenticated profile from `GET /api/customers/me`. Both available-product and recommendation responses provide the catalog `productId` used to register. Policy registration derives today and the registration year in `Asia/Kolkata`. Policy numbers continue to use the registration year and the existing sequence. The backend returns authoritative calculated values after successful registration. **Pending clarification** — the pre-submit calculation preview. [Policy registration clock](src/main/java/com/healthdekho/config/PolicyRegistrationConfig.java) · [Policy registration service](src/main/java/com/healthdekho/service/impl/PolicyServiceImpl.java)
 
 ### Business rules and calculations
 
@@ -136,7 +139,16 @@ Spring's declarative `@Transactional` covers both the policy and all installment
 
 **Assessment requirements.** Look up a policy by its unique identifier and show the payment summary, including total premium payable, paid, and remaining, and its installment schedule. Capture payments against eligible pending installments, store transaction details and payment date, maintain history, recalculate balances, prevent duplicate and excess payments, and support partial payments. Apply a 10% penalty to the outstanding premium when payment is made after the one-month grace period. Mark the policy fully paid only after all applicable installments are paid. The schedule displays `PAID`, `PENDING`, `PARTIALLY PAID`, and `OVERDUE`. [Assessment FR-4](PROJECT-REQUIREMENTS.md#fr-4-insurance-premium-payment-management)
 
-**Actual implementation.** FR-3 creates the installment schedule with due dates, grace dates, scheduled amounts, and initial balances and statuses. The payment service and controller are empty stubs. [Installment entity](src/main/java/com/healthdekho/entity/PremiumInstallment.java) · [Payment service stub](src/main/java/com/healthdekho/service/impl/PaymentServiceImpl.java) · [Payment controller stub](src/main/java/com/healthdekho/controller/PaymentController.java)
+**Confirmed and implemented contracts.** All four routes require Bearer JWT and scope the policy lookup to the authenticated customer.
+
+| Endpoint | Successful response |
+|---|---|
+| `GET /api/policies/by-number/{policyNumber}` | `200 OK` with the policy and customer summary, premium totals, and overall payment status. |
+| `GET /api/policies/by-number/{policyNumber}/installments` | `200 OK` with the installment schedule in installment-number order. |
+| `GET /api/policies/by-number/{policyNumber}/payments` | `200 OK` with policy-wise payment history ordered by processing timestamp descending and transaction reference ascending on ties. |
+| `POST /api/policies/by-number/{policyNumber}/payments` | `201 Created` with the receipt and per-installment allocations. The request supplies `installmentNumbers`, `amount`, and `paymentMethod`. |
+
+**Schedule response implementation decision.** Each row exposes `applicablePenalty` alongside `outstandingPremium`. The read uses the same calculator and Kolkata business date as payment processing. It returns the rounded penalty or zero and makes no changes to installment balances or payment records. The frontend can sum the two amounts for selected installments. Payment submission validates again using the current business date and stored balances. [Payment controller](src/main/java/com/healthdekho/controller/PaymentController.java) · [Payment service](src/main/java/com/healthdekho/service/impl/PaymentServiceImpl.java)
 
 The following FR-4 decisions were confirmed by the project owner.
 
@@ -216,15 +228,17 @@ The backend uses `Asia/Kolkata` to derive the payment date and keep business-tim
 
 ### Policy-wise payment history
 
-**Confirmed option A.** Customers view payment history within an individual policy. Each entry shows payment date, total amount paid, penalty amount, transaction reference, and payment method. A consolidated customer-wide history page is outside the current scope.
+**Assessment flow.** Customers view payment history within an individual policy. Each entry shows payment date, total amount paid, penalty amount, transaction reference, and payment method.
+
+**Approved enhancement.** `GET /api/payments/history` uses the JWT customer UUID to return these same fields plus the policy number across owned policies. It orders by processing timestamp descending and transaction reference ascending on ties. It accepts zero-based `page` (default `0`) and `size` (default `20`, range `1`–`100`) and returns `items`, `page`, `size`, and `hasNext`. The sidebar links to this history alongside the existing per-policy flow.
+
+**Development testing.** `HEALTHDEKHO_PAYMENT_OVERRIDE_DATE` can set the effective business date used by payment summary and schedule reads. It accepts today in `Asia/Kolkata` or a future ISO date only under `dev` without `prod`. Payment submissions return `503` while it is active. Production, policy registration, recorded payment timestamps, and the system clock continue to use their normal time sources. [Enable and verify the override](DEMO-DATA.md#test-penalty-dates-without-recording-payments)
 
 ### Duplicate payment submissions
 
 Disable the Pay button while a payment request is in progress. The backend still validates every submission. A separate idempotency mechanism is **deferred**.
 
 **Stage 4 concurrency limitation.** A single submission is atomic under `READ_COMMITTED`. Overlapping submissions for the same policy can read the same unpaid balance and late-payment history before either commits, which can produce excess collections, repeat penalties, or lost installment balance updates. The existing unique constraint protects transaction references only. Explicit locking, optimistic versioning, and submission idempotency are deferred.
-
-**Pending clarification** — lookup and payment API contracts. The assessment describes selecting eligible pending installments and preventing duplicate payments. The owner's confirmed decisions specify early and overdue eligibility, allow repeated partial payments until the premium is settled, and defer separate idempotency. These details are recorded here alongside the assessment wording.
 
 ## H. FR-5 — Customer insurance policy search
 
@@ -239,8 +253,8 @@ Results show policy identifier, customer name, DOB, policy name and type, start 
 | Area | Confirmed behavior | Pending clarification |
 |---|---|---|
 | Sign-in and navigation | Show a generic invalid-login error and navigate to the dashboard on successful login. Use the Register action on available or recommended products to open the prepopulated form. | Route names and navigation after successful policy registration. |
-| Registration form | Prepopulate the customer and product data described in section F. Display product fields as read-only. Let the customer edit the start date and show calculated maturity and total premium. | Profile source, product UUID lookup, calculation preview, and front-to-back time-zone alignment. |
-| Premium payments | Show read-only Total Payable and editable Amount Customer Wants to Pay, defaulted to Total Payable. Disable Pay while the request is in progress. Show history within each policy. | Lookup and payment API contracts. |
+| Registration form | Load the customer profile and use the selected product's UUID. Display product fields as read-only. Default the start date to today in `Asia/Kolkata` and let the customer edit it. Show calculated maturity and total premium. | Pre-submit calculation preview. |
+| Premium payments | Use the contracts in section G. Show read-only Total Payable and editable Amount Customer Wants to Pay, defaulted to Total Payable. Disable Pay while the request is in progress. Show history within each policy. | — |
 | Loading and empty states | Show loading states. Show appropriate messages for empty registered-policy and search results. Dashboard empty results arrive as `[]`. | Visual treatment, exact copy, and the available-products empty-state design. |
 | Errors and success | Present backend validation errors and a policy-number confirmation on successful registration. Auth errors provide `detail`. Policy registration errors provide `message`. | Field placement, visual treatment, and retry interaction for policy-number collisions. |
 | API integration | Use Axios for REST, JSON for payloads, and the Bearer header for protected requests. Show amounts in INR. | Token storage and expiry handling, frontend origin and CORS or proxy setup, and display formatting. |
@@ -263,12 +277,13 @@ Results show policy identifier, customer name, DOB, policy name and type, start 
 | Inclusive age check on policy start date and atomic registration and schedule writes | FR-3 | CONFIRMED | Assessment FR-3 and policy registration brief |
 | Registration-year numbering, `ACTIVE` policies, and `PENDING` installments | FR-3 | CONFIRMED | Explicit project decisions and policy registration implementation |
 | POST-specific inactive and deleted-customer JWT responses | FR-3 | CONFIRMED | Explicit project decision and JWT filter implementation |
-| Profile and product UUID retrieval, calculation preview, and browser integration details | FR-1/FR-3 and frontend | PENDING | Current API contracts with frontend decisions open |
+| Authenticated profile read, catalog product UUID, and registration business date in `Asia/Kolkata` | FR-1/FR-3 | CONFIRMED | Approved frontend integration decisions |
+| Calculation preview and browser integration details | FR-3 and frontend | PENDING | Current API contracts with frontend decisions open |
 | Payment eligibility, allocation, penalties, payment statuses, simulation, and policy-wise history | FR-4 | CONFIRMED | Finalized project-owner FR-4 decisions |
 | Payment amount fields and per-installment transaction records | FR-4 | CONFIRMED | Finalized project-owner FR-4 decisions |
 | Backend-generated `Asia/Kolkata` business date in `payment_date` and exact processing timestamp in `created_at` | FR-4 | CONFIRMED | Finalized project-owner date and timestamp decision |
 | Two-decimal penalty rounding with `RoundingMode.HALF_UP` across display, validation, allocation, and persistence | FR-4 | CONFIRMED | Finalized project-owner penalty rounding decision |
-| Lookup and payment API contracts | FR-4 | PENDING | FR-4 decisions |
+| Lookup, installment schedule with `applicablePenalty`, policy-wise history, and payment submission API contracts | FR-4 | CONFIRMED | Implemented payment APIs and approved frontend integration decisions |
 | Separate payment idempotency mechanism | FR-4 | DEFERRED | Finalized project-owner FR-4 decisions |
 | Search contract, matching, access, and paging defaults | FR-5 | PENDING | Assessment FR-5 with implementation decisions open |
 | AI-assisted claim assessment and approval | FE-1 | DEFERRED | Assessment §4 scope note |

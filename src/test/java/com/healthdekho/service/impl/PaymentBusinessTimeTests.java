@@ -1,6 +1,7 @@
 package com.healthdekho.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -11,18 +12,69 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.env.MockEnvironment;
 
 import com.healthdekho.enums.PaymentStatus;
 import com.healthdekho.service.impl.PaymentCalculator.InstallmentSnapshot;
 
 class PaymentBusinessTimeTests {
+
+    private static final String OVERRIDE = "healthdekho.payment.override.date";
+
+    @Test
+    void devEnablesTodayOrFutureOverrideWhileKeepingTheRealProcessingInstant() {
+        LocalDate realDate = new PaymentBusinessTime(Clock.systemUTC()).capture().businessDate();
+        LocalDate simulatedDate = realDate.plusDays(30);
+        var environment = new MockEnvironment().withProperty(OVERRIDE, simulatedDate.toString());
+        environment.setActiveProfiles("dev");
+
+        Instant before = Instant.now();
+        var businessTime = new PaymentReadConfiguration().paymentBusinessTime(environment);
+        var time = businessTime.capture();
+
+        assertThat(businessTime.isOverrideActive()).isTrue();
+        assertThat(time.businessDate()).isEqualTo(simulatedDate);
+        assertThat(time.processingInstant()).isBetween(before, Instant.now());
+        assertThat(new PaymentBusinessTime(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), LocalDate.of(1970, 1, 1))
+                .isOverrideActive()).isTrue();
+    }
+
+    @Test
+    void productionTakesPrecedenceAndOtherProfilesIgnoreOverrideConfiguration() {
+        var environment = new MockEnvironment().withProperty(OVERRIDE, "deliberately-invalid");
+        var configuration = new PaymentReadConfiguration();
+
+        assertThat(configuration.paymentBusinessTime(environment).isOverrideActive()).isFalse();
+        environment.setActiveProfiles("prod");
+        assertThat(configuration.paymentBusinessTime(environment).isOverrideActive()).isFalse();
+        environment.setActiveProfiles("dev", "prod");
+        var businessTime = configuration.paymentBusinessTime(environment);
+        var time = businessTime.capture();
+        assertThat(businessTime.isOverrideActive()).isFalse();
+        assertThat(time.businessDate()).isEqualTo(time.processingInstant().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate());
+    }
+
+    @Test
+    void devRejectsInvalidAndPastDatesAndUsesRealTimeWhenUnset() {
+        var environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        var configuration = new PaymentReadConfiguration();
+
+        assertThat(configuration.paymentBusinessTime(environment).isOverrideActive()).isFalse();
+        environment.setProperty(OVERRIDE, "not-a-date");
+        assertThatThrownBy(() -> configuration.paymentBusinessTime(environment)).isInstanceOf(DateTimeParseException.class);
+        environment.setProperty(OVERRIDE, "2000-01-01");
+        assertThatThrownBy(() -> configuration.paymentBusinessTime(environment)).isInstanceOf(IllegalArgumentException.class);
+    }
 
     @ParameterizedTest
     @CsvSource({"2026-11-26T18:29:59.999999999Z,2026-11-26", "2026-11-26T18:30:00Z,2026-11-27",
