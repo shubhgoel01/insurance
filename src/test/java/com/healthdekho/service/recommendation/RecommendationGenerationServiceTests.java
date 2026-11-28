@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,15 +27,20 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.fasterxml.jackson.core.io.JsonEOFException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.healthdekho.dto.request.RecommendationInputRequest;
 import com.healthdekho.entity.Customer;
@@ -42,10 +48,11 @@ import com.healthdekho.entity.InsuranceProduct;
 import com.healthdekho.repository.CustomerRepository;
 import com.healthdekho.repository.InsuranceProductRepository;
 import com.healthdekho.service.recommendation.RecommendationGenerationException.Reason;
+import com.healthdekho.service.recommendation.RecommendationGenerationException.ValidationFailure;
 import com.healthdekho.service.recommendation.RecommendationGenerationResult.Recommendation;
 import com.healthdekho.service.recommendation.RecommendationPreparation.Product;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class RecommendationGenerationServiceTests {
 
     private static final UUID CUSTOMER_ID = UUID.fromString("10000000-0000-0000-0000-000000000000");
@@ -123,7 +130,7 @@ class RecommendationGenerationServiceTests {
     }
 
     @Test
-    void rejectsMissingOrAmbiguousGenerations() throws Exception {
+    void rejectsMissingOrAmbiguousGenerations(CapturedOutput output) throws Exception {
         when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
         configureModel();
         var answer = new Generation(new AssistantMessage(response(item(FIRST_ID, 1))));
@@ -134,6 +141,59 @@ class RecommendationGenerationServiceTests {
         assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
         assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
         assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
+        assertThat(output.getAll()).contains(
+                "validationFailure=MISSING_RESPONSE, generationCount=null",
+                "validationFailure=GENERATION_COUNT, generationCount=0",
+                "validationFailure=GENERATION_COUNT, generationCount=2");
+    }
+
+    @Test
+    void recordsTruncationMetadataAndPreservesTheParsingCause(CapturedOutput output) throws Exception {
+        var request = new RecommendationInputRequest(null, "private customer goal marker", null, null);
+        when(inputService.prepare(request)).thenReturn(
+                new RecommendationPreparation(CUSTOMER_ID, 35, request.insuranceGoals(), null, null, CATALOG));
+        configureModel();
+        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(
+                List.of(new Generation(new AssistantMessage(
+                        "{\"recommendations\":[{\"recommendationReason\":\"private response marker\""),
+                        ChatGenerationMetadata.builder().finishReason("max_tokens").build())),
+                ChatResponseMetadata.builder().usage(new DefaultUsage(120, 300, 420)).build()));
+
+        var service = service();
+
+        assertThatThrownBy(() -> service.generate(request))
+                .isInstanceOfSatisfying(RecommendationGenerationException.class, exception -> {
+                    assertThat(exception.getReason()).isEqualTo(Reason.INVALID_RESPONSE);
+                    assertThat(exception.getValidationFailure()).isEqualTo(ValidationFailure.JSON_PARSE);
+                    assertThat(exception).hasMessage("The recommendation provider returned an invalid response.")
+                            .hasCauseInstanceOf(JsonEOFException.class);
+                });
+        assertThat(output.getAll())
+                .contains("reason=INVALID_RESPONSE, validationFailure=JSON_PARSE, generationCount=1, "
+                        + "finishReason=max_tokens, outputTokens=300, causeType=JsonEOFException")
+                .doesNotContain("private response marker", "private customer goal marker", "Caused by:");
+    }
+
+    @Test
+    void distinguishesValidJsonWithAnInvalidShapeAndRedactsUnknownFinishReasons(CapturedOutput output)
+            throws Exception {
+        when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
+        configureModel();
+        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(
+                new Generation(new AssistantMessage(response()),
+                        ChatGenerationMetadata.builder().finishReason("private metadata marker\nextra line").build()))));
+        var service = service();
+
+        assertThatThrownBy(() -> service.generate(EMPTY_REQUEST))
+                .isInstanceOfSatisfying(RecommendationGenerationException.class, exception -> {
+                    assertThat(exception.getReason()).isEqualTo(Reason.INVALID_RESPONSE);
+                    assertThat(exception.getValidationFailure()).isEqualTo(ValidationFailure.RECOMMENDATIONS_SHAPE);
+                    assertThat(exception).hasNoCause();
+                });
+        assertThat(output.getAll())
+                .contains("validationFailure=RECOMMENDATIONS_SHAPE, generationCount=1, "
+                        + "finishReason=unknown, outputTokens=null")
+                .doesNotContain("private metadata marker", "extra line");
     }
 
     @Test
@@ -157,17 +217,24 @@ class RecommendationGenerationServiceTests {
     }
 
     @Test
-    void exposesAProviderFailureWithoutRawProviderDetails() throws Exception {
+    void preservesTheProviderCauseWithoutLoggingRawProviderDetails(CapturedOutput output) throws Exception {
         when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
         configureModel();
-        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("raw upstream payload"));
+        var rootCause = new IOException("private upstream cause marker");
+        var providerFailure = new IllegalStateException("private upstream exception marker", rootCause);
+        when(chatModel.call(any(Prompt.class))).thenThrow(providerFailure);
         var service = service();
 
         assertThatThrownBy(() -> service.generate(EMPTY_REQUEST))
                 .isInstanceOfSatisfying(RecommendationGenerationException.class, exception -> {
                     assertThat(exception.getReason()).isEqualTo(Reason.PROVIDER_FAILURE);
-                    assertThat(exception).hasMessageNotContaining("raw upstream payload").hasNoCause();
+                    assertThat(exception).hasMessage("The recommendation provider could not complete the request.")
+                            .hasCause(providerFailure).hasRootCause(rootCause);
                 });
+        assertThat(output.getAll())
+                .contains("reason=PROVIDER_FAILURE, validationFailure=null, generationCount=null, "
+                        + "finishReason=unavailable, outputTokens=null, causeType=IllegalStateException")
+                .doesNotContain("private upstream exception marker", "private upstream cause marker", "Caused by:");
     }
 
     @Test

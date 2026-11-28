@@ -277,6 +277,8 @@ class RecommendationApiTests {
 
         submit(bearer(customer), "{}").andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.detail").value("The recommendation provider could not complete the request."))
+                .andExpect(jsonPath("$.cause").doesNotExist())
+                .andExpect(jsonPath("$.causeType").doesNotExist())
                 .andExpect(content().string(not(containsString("raw provider diagnostic"))));
         assertThat(requestCount(customer.getCustomerId())).isZero();
     }
@@ -290,6 +292,9 @@ class RecommendationApiTests {
 
         submit(bearer(customer), "{}").andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.detail").value("The recommendation provider returned an invalid response."))
+                .andExpect(jsonPath("$.validationFailure").doesNotExist())
+                .andExpect(jsonPath("$.finishReason").doesNotExist())
+                .andExpect(jsonPath("$.outputTokens").doesNotExist())
                 .andExpect(content().string(not(containsString("raw malformed output"))));
         assertThat(requestCount(customer.getCustomerId())).isZero();
     }
