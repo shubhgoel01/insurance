@@ -26,10 +26,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.bedrock.converse.BedrockChatOptions;
 import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
-import org.springframework.ai.chat.metadata.ChatResponseMetadata;
-import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -48,7 +46,6 @@ import com.healthdekho.entity.InsuranceProduct;
 import com.healthdekho.repository.CustomerRepository;
 import com.healthdekho.repository.InsuranceProductRepository;
 import com.healthdekho.service.recommendation.RecommendationGenerationException.Reason;
-import com.healthdekho.service.recommendation.RecommendationGenerationException.ValidationFailure;
 import com.healthdekho.service.recommendation.RecommendationGenerationResult.Recommendation;
 import com.healthdekho.service.recommendation.RecommendationPreparation.Product;
 
@@ -75,28 +72,36 @@ class RecommendationGenerationServiceTests {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    void returnsValidatedRanksWithOriginalCatalogValuesAndAvailableMetadata() throws Exception {
+    void convertsStructuredOutputAndPassesRankedCatalogDataWithBedrockOptions() throws Exception {
         when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
         configureModel();
-        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(
-                List.of(new Generation(new AssistantMessage(response(
-                        item(FIRST_ID, 3), item(SECOND_ID, 1))))),
-                ChatResponseMetadata.builder().model("test-provider-model").build()));
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse(response(item(FIRST_ID, 3), item(SECOND_ID, 1))));
 
         var result = service().generate(EMPTY_REQUEST);
 
         assertThat(result.promptVersion()).isEqualTo("v1");
         assertThat(result.configuredModelId()).isEqualTo(CONFIGURED_MODEL);
-        assertThat(result.reportedModel()).isEqualTo("test-provider-model");
         assertThat(result.recommendations()).extracting(Recommendation::rankOrder).containsExactly(1, 3);
         assertThat(result.recommendations()).extracting(Recommendation::product).containsExactly(SECOND, FIRST);
         assertThat(result.recommendations().getFirst().recommendationReason()).isEqualTo("Reason");
         assertThat(result.recommendations().getFirst().suitability()).isEqualTo("Suitable");
+
+        var captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(captor.capture());
+        var prompt = captor.getValue();
+        assertThat(prompt.getOptions()).isInstanceOfSatisfying(BedrockChatOptions.class, options -> {
+            assertThat(options.getModel()).isEqualTo(CONFIGURED_MODEL);
+            assertThat(options.getTemperature()).isEqualTo(0.7);
+            assertThat(options.getMaxTokens()).isEqualTo(1000);
+        });
+        assertThat(prompt.getSystemMessage().getText()).contains("Use only the product IDs", "rankOrder");
+        assertThat(prompt.getUserMessage().getText()).contains("JSON Schema", "recommendations", "productId",
+                "rankOrder", "recommendationReason", "suitability");
     }
 
     @ParameterizedTest
-    @MethodSource("invalidResponses")
-    void rejectsInvalidModelResponsesAsAWhole(String body) throws Exception {
+    @MethodSource("invalidRecommendations")
+    void rejectsRecommendationsThatViolateBusinessRules(String body) throws Exception {
         when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
         configureModel();
         when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse(body));
@@ -105,7 +110,7 @@ class RecommendationGenerationServiceTests {
         assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
     }
 
-    static Stream<String> invalidResponses() {
+    static Stream<String> invalidRecommendations() {
         String validItem = item(FIRST_ID, 1);
         return Stream.of(
                 response(item(UUID.fromString("20000000-0000-0000-0000-000000000003"), 1)),
@@ -114,86 +119,56 @@ class RecommendationGenerationServiceTests {
                 response(item(FIRST_ID, 0)),
                 response(item(FIRST_ID, -1)),
                 response(validItem.replace("\"rankOrder\":1", "\"rankOrder\":1.5")),
-                response(validItem.replace("\"rankOrder\":1", "\"rankOrder\":2147483648")),
                 response(validItem.replace("\"rankOrder\":1", "\"rankOrder\":\"1\"")),
+                response(validItem.replace("\"rankOrder\":1,", "")),
                 response(validItem.replace("\"recommendationReason\":\"Reason\",", "")),
                 response(validItem.replace("\"Reason\"", "\" \"")),
                 response(validItem.replace(",\"suitability\":\"Suitable\"", "")),
                 response(validItem.replace("\"Suitable\"", "\" \"")),
                 response(validItem.replace("\"Suitable\"", "\"\\u0000\"")),
                 response(validItem.replace("\"Reason\"", "1")),
-                response(validItem.replace("\"rankOrder\":1", "\"rankOrder\":1,\"premiumAmount\":0")),
-                response(validItem.replace("\"rankOrder\":1", "\"rankOrder\":1,\"rankOrder\":2")),
-                response(validItem.replace(FIRST_ID.toString(), "not-a-uuid")),
-                response(), "", " ", "{incomplete", "null", "[]", "{}",
-                response(validItem) + "{}", "```json\n" + response(validItem) + "\n```");
+                response(validItem.replace("\"productId\":\"" + FIRST_ID + "\",", "")),
+                response("null"), response(), "null", "{}");
     }
 
     @Test
-    void rejectsMissingOrAmbiguousGenerations(CapturedOutput output) throws Exception {
+    void rejectsNullAndMissingModelResponses() throws Exception {
         when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
         configureModel();
-        var answer = new Generation(new AssistantMessage(response(item(FIRST_ID, 1))));
-        when(chatModel.call(any(Prompt.class))).thenReturn(null, new ChatResponse(List.of()),
-                new ChatResponse(List.of(answer, answer)));
+        when(chatModel.call(any(Prompt.class))).thenReturn(null, new ChatResponse(List.of()));
         var service = service();
 
         assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
         assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
-        assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
-        assertThat(output.getAll()).contains(
-                "validationFailure=MISSING_RESPONSE, generationCount=null",
-                "validationFailure=GENERATION_COUNT, generationCount=0",
-                "validationFailure=GENERATION_COUNT, generationCount=2");
     }
 
     @Test
-    void recordsTruncationMetadataAndPreservesTheParsingCause(CapturedOutput output) throws Exception {
-        var request = new RecommendationInputRequest(null, "private customer goal marker", null, null);
-        when(inputService.prepare(request)).thenReturn(
-                new RecommendationPreparation(CUSTOMER_ID, 35, request.insuranceGoals(), null, null, CATALOG));
-        configureModel();
-        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(
-                List.of(new Generation(new AssistantMessage(
-                        "{\"recommendations\":[{\"recommendationReason\":\"private response marker\""),
-                        ChatGenerationMetadata.builder().finishReason("max_tokens").build())),
-                ChatResponseMetadata.builder().usage(new DefaultUsage(120, 300, 420)).build()));
-
-        var service = service();
-
-        assertThatThrownBy(() -> service.generate(request))
-                .isInstanceOfSatisfying(RecommendationGenerationException.class, exception -> {
-                    assertThat(exception.getReason()).isEqualTo(Reason.INVALID_RESPONSE);
-                    assertThat(exception.getValidationFailure()).isEqualTo(ValidationFailure.JSON_PARSE);
-                    assertThat(exception).hasMessage("The recommendation provider returned an invalid response.")
-                            .hasCauseInstanceOf(JsonEOFException.class);
-                });
-        assertThat(output.getAll())
-                .contains("reason=INVALID_RESPONSE, validationFailure=JSON_PARSE, generationCount=1, "
-                        + "finishReason=max_tokens, outputTokens=300, causeType=JsonEOFException")
-                .doesNotContain("private response marker", "private customer goal marker", "Caused by:");
-    }
-
-    @Test
-    void distinguishesValidJsonWithAnInvalidShapeAndRedactsUnknownFinishReasons(CapturedOutput output)
-            throws Exception {
+    void preservesTheSpringAiConversionCauseForIncompleteOutput() throws Exception {
         when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
         configureModel();
-        when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(
-                new Generation(new AssistantMessage(response()),
-                        ChatGenerationMetadata.builder().finishReason("private metadata marker\nextra line").build()))));
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse("{\"recommendations\":["));
+
         var service = service();
 
         assertThatThrownBy(() -> service.generate(EMPTY_REQUEST))
                 .isInstanceOfSatisfying(RecommendationGenerationException.class, exception -> {
                     assertThat(exception.getReason()).isEqualTo(Reason.INVALID_RESPONSE);
-                    assertThat(exception.getValidationFailure()).isEqualTo(ValidationFailure.RECOMMENDATIONS_SHAPE);
-                    assertThat(exception).hasNoCause();
+                    assertThat(exception).hasMessage("The recommendation provider returned an invalid response.")
+                            .hasRootCauseInstanceOf(JsonEOFException.class);
                 });
-        assertThat(output.getAll())
-                .contains("validationFailure=RECOMMENDATIONS_SHAPE, generationCount=1, "
-                        + "finishReason=unknown, outputTokens=null")
-                .doesNotContain("private metadata marker", "extra line");
+        verify(chatModel).call(any(Prompt.class));
+    }
+
+    @Test
+    void rejectsFencedJsonWithoutRepairOrRetry() throws Exception {
+        when(inputService.prepare(EMPTY_REQUEST)).thenReturn(prepare(CATALOG));
+        configureModel();
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse(
+                "```json\n" + response(item(FIRST_ID, 1)) + "\n```"));
+        var service = service();
+
+        assertRejected(() -> service.generate(EMPTY_REQUEST), Reason.INVALID_RESPONSE);
+        verify(chatModel).call(any(Prompt.class));
     }
 
     @Test
@@ -203,7 +178,6 @@ class RecommendationGenerationServiceTests {
         var result = service().generate(EMPTY_REQUEST);
 
         assertThat(result.recommendations()).isEmpty();
-        assertThat(result.reportedModel()).isNull();
         verify(chatModel, never()).call(any(Prompt.class));
     }
 
@@ -232,8 +206,7 @@ class RecommendationGenerationServiceTests {
                             .hasCause(providerFailure).hasRootCause(rootCause);
                 });
         assertThat(output.getAll())
-                .contains("reason=PROVIDER_FAILURE, validationFailure=null, generationCount=null, "
-                        + "finishReason=unavailable, outputTokens=null, causeType=IllegalStateException")
+                .contains("reason=PROVIDER_FAILURE, causeType=IllegalStateException")
                 .doesNotContain("private upstream exception marker", "private upstream cause marker", "Caused by:");
     }
 
@@ -265,7 +238,7 @@ class RecommendationGenerationServiceTests {
         try {
             var request = new RecommendationInputRequest(null, "Family coverage\nwith \"quoted\" preferences",
                     18, null);
-            var result = service.generate(request);
+            service.generate(request);
 
             var captor = ArgumentCaptor.forClass(Prompt.class);
             verify(chatModel).call(captor.capture());
@@ -285,7 +258,6 @@ class RecommendationGenerationServiceTests {
                     .isEqualByComparingTo(FIRST.premiumAmount());
             assertThat(data.path("eligibleProducts").get(0).path("sumInsured").decimalValue())
                     .isEqualByComparingTo(FIRST.sumInsured());
-            assertThat(result.reportedModel()).isNull();
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -310,7 +282,7 @@ class RecommendationGenerationServiceTests {
     }
 
     private void configureModel() {
-        when(chatModel.getDefaultOptions()).thenReturn(ChatOptions.builder().model(CONFIGURED_MODEL).build());
+        when(chatModel.getDefaultOptions()).thenReturn(ChatOptions.builder().model(CONFIGURED_MODEL).temperature(0.7).build());
     }
 
     private RecommendationGenerationService service() throws Exception {

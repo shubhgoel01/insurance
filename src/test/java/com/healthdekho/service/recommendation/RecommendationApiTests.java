@@ -28,6 +28,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -40,6 +41,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,6 +74,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
         "BEDROCK_MODEL_NAME=API fixture model",
         "BEDROCK_MODEL_VERSION=API fixture version"})
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class RecommendationApiTests {
 
     static final String MODEL_ID = "api-fixture-profile";
@@ -284,7 +288,7 @@ class RecommendationApiTests {
     }
 
     @Test
-    void returnsABadGatewayAndDoesNotSaveInvalidModelOutput() throws Exception {
+    void returnsABadGatewayAndDoesNotSaveOrLogInvalidModelOutput(CapturedOutput output) throws Exception {
         saveProduct("Test cover", "HEALTH", 12, "MONTHLY", "100.00", "1000.00");
         configureModel();
         when(chatModel.call(any(Prompt.class))).thenReturn(
@@ -297,6 +301,8 @@ class RecommendationApiTests {
                 .andExpect(jsonPath("$.outputTokens").doesNotExist())
                 .andExpect(content().string(not(containsString("raw malformed output"))));
         assertThat(requestCount(customer.getCustomerId())).isZero();
+        assertThat(output.getAll()).contains("reason=INVALID_RESPONSE")
+                .doesNotContain("raw malformed output", "Could not parse the given text");
     }
 
     @Test
@@ -327,7 +333,7 @@ class RecommendationApiTests {
     void returnsASanitizedServerErrorWhenTheWriteRollsBack() throws Exception {
         var product = saveProduct("Test cover", "HEALTH", 12, "MONTHLY", "100.00", "1000.00");
         // Exercise the database write failure independently of Stage 3's duplicate validation.
-        doReturn(new RecommendationGenerationResult(preparation(List.of(product)), "v1", MODEL_ID, null,
+        doReturn(new RecommendationGenerationResult(preparation(List.of(product)), "v1", MODEL_ID,
                 List.of(new Recommendation(product, 1, "Reason 1", "Fit 1"),
                         new Recommendation(product, 2, "Reason 2", "Fit 2"))))
                 .when(generationService).generate(EMPTY_REQUEST);

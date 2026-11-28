@@ -8,7 +8,6 @@ public record RecommendationGenerationResult(
         RecommendationPreparation preparation,
         String promptVersion,
         String configuredModelId,
-        String reportedModel,
         List<Recommendation> recommendations) {
 
     public RecommendationGenerationResult {

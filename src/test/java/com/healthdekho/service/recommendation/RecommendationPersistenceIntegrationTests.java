@@ -210,7 +210,7 @@ class RecommendationPersistenceIntegrationTests {
 
     @Test
     void rejectsMetadataThatDoesNotDescribeTheInvocation() {
-        doReturn(new RecommendationGenerationResult(preparation(List.of()), "v1", "another-profile", null, List.of()))
+        doReturn(new RecommendationGenerationResult(preparation(List.of()), "v1", "another-profile", List.of()))
                 .when(generationService).generate(EMPTY_INPUT);
 
         assertThatThrownBy(() -> persistenceService.generateAndPersist(EMPTY_INPUT))
@@ -222,7 +222,7 @@ class RecommendationPersistenceIntegrationTests {
     void rejectsAProductOutsideTheGeneratedEligibleSetEvenIfItExistsInTheDatabase() {
         var eligible = saveProduct(true);
         var outside = saveProduct(false);
-        doReturn(new RecommendationGenerationResult(preparation(List.of(eligible)), "v1", MODEL_ID, null,
+        doReturn(new RecommendationGenerationResult(preparation(List.of(eligible)), "v1", MODEL_ID,
                 List.of(new Recommendation(outside, 1, "Reason", "Fit"))))
                 .when(generationService).generate(EMPTY_INPUT);
 
@@ -236,7 +236,7 @@ class RecommendationPersistenceIntegrationTests {
         var product = saveProduct(true);
         long itemsBefore = itemRepository.count();
         // Bypass Stage 3's duplicate rejection to exercise PostgreSQL's constraint and the real write transaction.
-        doReturn(new RecommendationGenerationResult(preparation(List.of(product)), "v1", MODEL_ID, null,
+        doReturn(new RecommendationGenerationResult(preparation(List.of(product)), "v1", MODEL_ID,
                 List.of(new Recommendation(product, 1, "First reason", "First fit"),
                         new Recommendation(product, 2, "Second reason", "Second fit"))))
                 .when(generationService).generate(EMPTY_INPUT);
