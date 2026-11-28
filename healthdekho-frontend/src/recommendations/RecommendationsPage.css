@@ -226,3 +226,8 @@
     padding-inline-start: var(--space-3);
   }
 }
+
+@media (min-width: 64.001rem) and (max-height: 52rem) {
+  .recommendations-page { gap: var(--space-4); }
+  .recommendation-card-body { padding-block: var(--space-3); }
+}

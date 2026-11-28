@@ -110,6 +110,12 @@
   font-size: 1.65rem;
 }
 
+@media (max-height: 52rem) {
+  .feature-intro { padding-block: var(--space-4); }
+  .feature-intro h1 { font-size: clamp(1.875rem, 3.75vw, 2.25rem); }
+  .feature-intro-icon { width: 3.5rem; border-radius: var(--radius-lg); }
+}
+
 @media (max-width: 34rem) {
   .feature-intro { grid-template-columns: minmax(0, 1fr); }
   .feature-intro::after { inset-inline-end: -12rem; opacity: .42; }

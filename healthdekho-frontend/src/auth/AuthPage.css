@@ -1,8 +1,9 @@
 .auth-layout {
   --auth-width: 77.5rem;
   --auth-gutter: clamp(1rem, 4.5vw, 4.125rem);
-  display: flex;
-  flex-direction: column;
+  --auth-block-gap: clamp(var(--space-3), 3svh, var(--space-8));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
   min-height: 100svh;
 }
 
@@ -34,8 +35,9 @@
 .auth-page {
   display: grid;
   grid-template-columns: minmax(0, 1.045fr) minmax(0, 1fr);
-  min-height: 39rem;
-  margin-block: clamp(1.25rem, 4.4vh, 3.25rem);
+  min-block-size: min-content;
+  max-block-size: 39rem;
+  margin-block: var(--auth-block-gap);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -97,7 +99,7 @@
   display: grid;
   min-width: 0;
   place-items: center;
-  padding: clamp(1.75rem, 3.7vw, 3.5rem) clamp(1.5rem, 4vw, 3.75rem);
+  padding: clamp(var(--space-4), 3.75svh, 3.5rem) clamp(1.5rem, 4vw, 3.75rem);
 }
 
 .auth-card { width: min(100%, 27rem); }
@@ -214,10 +216,13 @@
 }
 
 .auth-switch a { font-weight: var(--weight-semibold); text-underline-offset: .18em; }
-.auth-layout > .site-footer { margin-top: auto; }
 
 @media (max-width: 53rem) {
-  .auth-page { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .auth-page {
+    grid-template-columns: minmax(0, 1fr);
+    align-self: start;
+    max-block-size: none;
+  }
 
   .auth-panel {
     min-height: clamp(12.75rem, 35vw, 18rem);
@@ -233,9 +238,28 @@
 }
 
 @media (max-width: 27rem) {
+  .auth-layout { --auth-block-gap: var(--space-4); }
   .auth-header-inner { min-height: 3.875rem; font-size: var(--text-xs); }
   .auth-header .brand-logo { width: 8.9rem; }
-  .auth-page { margin-block: var(--space-4); }
   .auth-content { padding: var(--space-6) var(--space-4); }
   .auth-field-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+}
+
+@media (max-width: 53rem) and (max-height: 49rem) {
+  .auth-layout { --auth-block-gap: var(--space-2); }
+  .auth-panel { min-height: 6.5rem; padding: var(--space-3) var(--space-4); }
+  .auth-panel-description { display: none; }
+}
+
+@media (max-height: 43rem), (max-width: 53rem) and (max-height: 49rem) {
+  .auth-content { padding-block: var(--space-4); }
+  .auth-card .shared-page-header { margin-bottom: var(--space-4); }
+  .auth-card fieldset { gap: var(--space-3); }
+  .auth-switch { margin-top: var(--space-3); padding-top: var(--space-3); }
+  .auth-layout > .site-footer { min-height: 2.625rem; padding-block: var(--space-2); }
+}
+
+@media (max-width: 27rem) and (max-height: 37.5rem) {
+  .auth-panel { display: none; }
+  .auth-content { padding-block: var(--space-3); }
 }

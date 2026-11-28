@@ -99,6 +99,10 @@
   .data-table tbody tr:hover { --table-row-surface: var(--table-row-highlight); }
 }
 
+@media (min-width: 64.001rem) and (max-height: 52rem) {
+  .data-table tbody :is(th, td) { padding-block: var(--space-3); }
+}
+
 @media (max-width: 720px) {
   .data-table--stacked thead {
     position: absolute;

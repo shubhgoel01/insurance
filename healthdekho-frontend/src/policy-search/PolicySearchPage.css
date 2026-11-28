@@ -78,5 +78,17 @@
 .policy-search-pagination { border-top: 1px solid var(--border); color: var(--muted); font-size: var(--text-sm); }
 
 @container (max-width: 38rem) {
+  .policy-search-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .policy-search-fields > :first-child { grid-column: 1 / -1; }
+  .policy-search-fields input { width: 100%; min-inline-size: 0; }
+}
+
+@container (max-width: 19rem) {
   .policy-search-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 38rem) and (max-height: 43rem) {
+  .policy-search-page { gap: var(--space-3); }
+  .policy-search-form-heading { margin-bottom: var(--space-3); }
+  .policy-search-actions { margin-top: var(--space-3); }
 }

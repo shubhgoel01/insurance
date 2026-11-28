@@ -141,6 +141,11 @@
   .products-table .data-table tr > :first-child { padding-inline-start: var(--space-3); }
 }
 
+@media (min-width: 64.001rem) and (max-height: 52rem) {
+  .products-page { gap: var(--space-4); }
+  .products-filters, .products-table-bar { padding-block: var(--space-3); }
+}
+
 @media (forced-colors: active) {
   .products-filters select { appearance: auto; background-image: none; }
 }

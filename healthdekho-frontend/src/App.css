@@ -104,6 +104,7 @@
   grid-area: content;
   min-width: 0;
   padding: var(--space-page);
+  padding-block: var(--portal-block-space, var(--space-page));
   scroll-margin-top: var(--header-height);
 }
 
@@ -182,6 +183,14 @@
 }
 
 .profile-menu-panel > :is(a, button):hover { background: var(--background); }
+
+@media (min-width: 64.001rem) and (max-height: 52rem) {
+  .portal { --portal-block-space: var(--space-4); }
+}
+
+@media (max-width: 32rem), (max-height: 52rem) {
+  .portal > .site-footer { min-height: 2.75rem; padding-block: var(--space-2); }
+}
 
 @media (max-width: 64rem) {
   .portal {

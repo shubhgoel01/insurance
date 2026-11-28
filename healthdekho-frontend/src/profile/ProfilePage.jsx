@@ -74,7 +74,7 @@ export default function ProfilePage() {
 
   return (
     <div className="customer-profile-page">
-      <PageHeader title="Profile" description="View your personal and contact details and manage your current session." />
+      <PageHeader title="Profile" description="View your details and manage your session." />
       {info && <ProfileOverview fullName={info.fullName} />}
       <div className="customer-profile-grid">
         <section className="customer-profile-card" aria-labelledby="customer-profile-personal">
