@@ -7,19 +7,19 @@
 }
 
 :root {
-  --navy: #142b49;
-  --teal: #087f80;
-  --teal-hover: #066b6c;
-  --link: #066b6c;
-  --aqua: #56d5cc;
-  --background: #f3f6fa;
+  --navy: #132e40;
+  --teal: #126b59;
+  --teal-hover: #0a5547;
+  --link: #0f6557;
+  --aqua: #a2e8cf;
+  --background: #f4f7f7;
   --surface: #fff;
-  --text: #213852;
-  --muted: #54677c;
-  --border: #d9e3ed;
-  --border-control: #778ba0;
+  --text: #253a47;
+  --muted: #536974;
+  --border: #dce6e7;
+  --border-control: #788e97;
   --focus: var(--teal);
-  --accent-surface: #eaf7f7;
+  --accent-surface: #e8f6f0;
   --success: #176046;
   --success-surface: #e7f6ef;
   --warning: #765018;
@@ -27,6 +27,12 @@
   --danger: #9b2935;
   --danger-surface: #fff0f1;
   --neutral-surface: #edf2f7;
+  --table-heading-surface: #1d3948;
+  --table-row-alternate: #f6f9fa;
+  --table-row-highlight: #eaf6f1;
+  --panel-forest: linear-gradient(120deg, #123342 6%, #165145 100%);
+  --panel-mint: linear-gradient(125deg, #f9fdfb 0%, #e2f4eb 100%);
+  --panel-sky: linear-gradient(125deg, #fbfdff 0%, #e2edf7 100%);
 
   --font-sans: Inter, 'Segoe UI', system-ui, sans-serif;
   --text-xs: .8125rem;
@@ -34,7 +40,7 @@
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.25rem;
-  --text-page: clamp(1.75rem, 4vw, 2.35rem);
+  --text-page: clamp(1.875rem, 4vw, 2.625rem);
   --line-tight: 1.15;
   --line-body: 1.5;
   --weight-medium: 500;
@@ -54,13 +60,13 @@
   --control-height: 2.875rem;
 
   --border-width: 1px;
-  --radius-sm: .5rem;
-  --radius-md: .75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.5rem;
+  --radius-sm: .625rem;
+  --radius-md: .875rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.625rem;
   --radius-pill: 999px;
-  --shadow: 0 8px 24px #142b490c;
-  --shadow-raised: 0 16px 42px #142b4915;
+  --shadow: 0 2px 3px #132e4006, 0 12px 30px #132e4008;
+  --shadow-raised: 0 8px 24px #132e4010, 0 22px 54px #132e4010;
   --transition-fast: 160ms ease;
 }
 

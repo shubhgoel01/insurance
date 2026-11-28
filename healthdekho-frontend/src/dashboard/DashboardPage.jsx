@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { readPolicies, readProducts } from '../api/insuranceReads.js'
 import { useApiRead } from '../api/useApiRead.js'
-import protectionIllustration from '../assets/protection-illustration.svg'
+import familyCover from '../assets/family-cover.jpg'
 import DataTable from '../components/DataTable.jsx'
 import Feedback from '../components/Feedback.jsx'
 import Icon from '../components/Icon.jsx'
@@ -26,7 +26,12 @@ const policyColumns = [
   { field: 'startDate', label: 'Policy Start Date', format: formatDate },
   { field: 'maturityDate', label: 'Policy Maturity Date', format: formatDate },
   { field: 'premiumFrequency', label: 'Premium Frequency', format: formatLabel },
-  { field: 'premiumAmount', label: 'Premium Amount per installment', format: formatMoney, number: true },
+  {
+    field: 'premiumAmount',
+    label: <>Premium Amount <span className="data-table-caption">per installment</span></>,
+    format: formatMoney,
+    number: true,
+  },
   { field: 'sumInsured', label: 'Sum Insured', format: formatMoney, number: true },
   {
     field: 'policyStatus',
@@ -43,11 +48,11 @@ const policyColumns = [
     label: 'Action',
     format: (_, { policyNumber }) => (
       <Link
-        className="secondary-button dashboard-policy-payment"
+        className="data-table-action"
         to={`/payments?${new URLSearchParams({ policyNumber })}`}
         aria-label={`Pay premiums for ${policyNumber}`}
       >
-        Pay premiums
+        Pay <Icon name="arrow-right" />
       </Link>
     ),
   },
@@ -109,7 +114,7 @@ function Welcome({ profile }) {
           </Link>
         </div>
       </div>
-      <img className="dashboard-welcome-art" src={protectionIllustration} alt="" width="600" height="390" />
+      <img className="dashboard-welcome-art" src={familyCover} alt="" width="1536" height="1024" />
     </section>
   )
 }
@@ -233,6 +238,7 @@ function PolicySection({ policies }) {
       <header className="dashboard-policy-heading">
         <span className="dashboard-section-icon"><Icon name="products" /></span>
         <h2 id="my-policies">My Policies</h2>
+        <Link className="secondary-button dashboard-policy-search" to="/policy-search"><Icon name="search" /> Search policies</Link>
       </header>
       {policies.status === 'ready' && policies.data.items.length ? (
         <>
@@ -266,7 +272,7 @@ function ExploreProducts({ products }) {
           )}
         </div>
       </div>
-      <Link className="primary-button" to="/products">Explore Available Products</Link>
+      <Link className="primary-button" to="/products">Explore Available Products <Icon name="arrow-right" /></Link>
     </section>
   )
 }
@@ -275,12 +281,13 @@ function QuickLinks() {
   return (
     <div className="dashboard-resources">
       {quickLinks.map(({ title, description, icon, label, to }) => (
-        <section key={to} className="dashboard-resource">
+        <Link key={to} className="dashboard-resource" to={to}>
           <span className="dashboard-section-icon"><Icon name={icon} /></span>
           <h2>{title}</h2>
           <p>{description}</p>
-          <Link className="secondary-button" to={to}>{label}</Link>
-        </section>
+          <span className="dashboard-resource-label">{label}</span>
+          <span className="dashboard-resource-arrow"><Icon name="arrow-right" /></span>
+        </Link>
       ))}
     </div>
   )

@@ -44,9 +44,12 @@ export function PolicySummary({ policy, coverage }) {
   return (
     <>
       <div className="premium-policy-identity">
-        <div>
-          <h3>{policy.policyName}</h3>
-          <p>{policy.policyNumber}</p>
+        <div className="premium-policy-name">
+          <span className="premium-section-icon"><Icon name="products" /></span>
+          <div>
+            <h3>{policy.policyName}</h3>
+            <p>{policy.policyNumber}</p>
+          </div>
         </div>
         <div className="premium-policy-status">
           <span>Payment status</span>

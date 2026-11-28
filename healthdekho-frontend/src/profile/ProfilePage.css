@@ -10,10 +10,11 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.375rem, 3vw, 2.25rem);
+  border: 1px solid #d3e5df;
   border-radius: var(--radius-xl);
-  background: radial-gradient(ellipse at 98% 0%, #24566c, transparent 68%), var(--navy);
-  color: var(--surface);
+  background: linear-gradient(115deg, #fff 28%, #e2f3ea 100%);
+  color: var(--navy);
   box-shadow: var(--shadow);
 }
 
@@ -27,10 +28,10 @@
 
 .customer-profile-avatar {
   width: clamp(3.25rem, 7vw, 4.5rem);
-  border: var(--border-width) solid #579aab;
+  border: var(--border-width) solid #bcdcd2;
   border-radius: var(--radius-lg);
-  background: #29536c;
-  color: var(--aqua);
+  background: #eef9f3;
+  color: var(--teal);
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
 }
@@ -47,9 +48,10 @@
 .customer-profile-access {
   width: fit-content;
   padding: var(--space-1) var(--space-3);
-  border: var(--border-width) solid #648394;
+  border: var(--border-width) solid #bcdcd2;
   border-radius: var(--radius-pill);
-  color: #e0ecf5;
+  background: #f8fefa;
+  color: var(--link);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
@@ -68,6 +70,17 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.customer-profile-card[aria-labelledby='customer-profile-account'] {
+  border-color: #d4e1ec;
+  background: var(--panel-sky);
+}
+
+.customer-profile-card[aria-labelledby='customer-profile-account'] .customer-profile-icon {
+  border: 1px solid #d4e1ec;
+  background: var(--surface);
+  color: #245d76;
 }
 
 .customer-profile-card-heading {
@@ -120,8 +133,8 @@
   margin-top: var(--space-5);
 }
 
-.customer-profile-card dd { color: var(--navy); }
-.customer-profile-missing { color: var(--muted); }
+.customer-profile-card dd { color: var(--navy); font-weight: var(--weight-semibold); }
+.customer-profile-missing { color: var(--muted); font-weight: var(--weight-medium); }
 
 .customer-profile-session {
   display: grid;

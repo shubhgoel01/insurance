@@ -8,6 +8,7 @@ import AppLayout from './layout/AppLayout.jsx'
 import AuthLayout from './layout/AuthLayout.jsx'
 import PaymentHistoryPage from './payments/PaymentHistoryPage.jsx'
 import PaymentsPage from './payments/PaymentsPage.jsx'
+import PolicySearchPage from './policy-search/PolicySearchPage.jsx'
 import ProductsPage from './products/ProductsPage.jsx'
 import RecommendationsPage from './recommendations/RecommendationsPage.jsx'
 import PolicyRegistrationPage from './registration/PolicyRegistrationPage.jsx'
@@ -15,13 +16,14 @@ import ProfilePage from './profile/ProfilePage.jsx'
 import './App.css'
 
 const pages = [
-  { path: '/dashboard', title: 'Dashboard', icon: 'dashboard', Component: DashboardPage },
-  { path: '/recommendations', title: 'Recommendations', icon: 'recommendations', Component: RecommendationsPage },
-  { path: '/products', title: 'Available Products', icon: 'products', Component: ProductsPage },
-  { path: '/payments', title: 'Premium Payments', icon: 'payments', Component: PaymentsPage },
-  { path: '/payment-history', title: 'Payment History', icon: 'history', Component: PaymentHistoryPage },
-  { path: '/profile', title: 'Profile', icon: 'user', Component: ProfilePage },
-  { path: '/help', title: 'Help & Support', icon: 'help', Component: HelpPage },
+  { path: '/dashboard', title: 'Dashboard', icon: 'dashboard', group: 'Workspace', Component: DashboardPage },
+  { path: '/policy-search', title: 'Policy Search', icon: 'search', group: 'Workspace', Component: PolicySearchPage },
+  { path: '/products', title: 'Available Products', icon: 'products', group: 'Coverage', Component: ProductsPage },
+  { path: '/recommendations', title: 'Recommendations', icon: 'recommendations', group: 'Coverage', Component: RecommendationsPage },
+  { path: '/payments', title: 'Premium Payments', icon: 'payments', group: 'Billing', Component: PaymentsPage },
+  { path: '/payment-history', title: 'Payment History', icon: 'history', group: 'Billing', Component: PaymentHistoryPage },
+  { path: '/profile', title: 'Profile', icon: 'user', group: 'Account', Component: ProfilePage },
+  { path: '/help', title: 'Help & Support', icon: 'help', group: 'Account', Component: HelpPage },
 ]
 
 function AppRoutes() {

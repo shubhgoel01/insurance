@@ -6,7 +6,7 @@ const columns = [
   { field: 'productCode', label: 'Product Code' },
   { field: 'rankOrder', label: 'Rank' },
   { field: 'policyName', label: 'Policy Name' },
-  { field: 'policyType', label: 'Policy Type', format: formatLabel },
+  { field: 'policyType', label: 'Policy Type', format: type => <span className="data-table-category">{formatLabel(type)}</span> },
   { field: 'termMonths', label: 'Policy Term', format: formatTerm },
   { field: 'sumInsured', label: 'Sum Insured', format: formatMoney, number: true },
   { field: 'premiumFrequency', label: 'Premium Frequency', format: formatLabel },

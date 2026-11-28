@@ -3,8 +3,8 @@ import { readProducts } from '../api/insuranceReads.js'
 import { useApiRead } from '../api/useApiRead.js'
 import Feedback from '../components/Feedback.jsx'
 import FormField from '../components/FormField.jsx'
+import FeatureIntro from '../components/FeatureIntro.jsx'
 import Icon from '../components/Icon.jsx'
-import PageHeader from '../components/PageHeader.jsx'
 import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
 import { formatLabel } from '../utils/insuranceDisplay.js'
 import { filterProducts, productFilterOptions } from './productFilters.js'
@@ -64,7 +64,7 @@ function ProductResults({ products }) {
         </button>
       </div>
       <div className="products-table-bar">
-        <h2 id="products-table-heading">Insurance products</h2>
+        <h2 id="products-table-heading"><Icon name="products" /> Insurance products</h2>
         <p role="status">{filterSummary}</p>
       </div>
       {rows.length ? <ProductsTable rows={rows} /> : (
@@ -81,14 +81,12 @@ export default function ProductsPage() {
 
   return (
     <div className="products-page">
-      <div className="products-intro">
-        <PageHeader
-          id="products-heading"
-          title="Available Products"
-          description="Compare coverage, policy terms, and premiums before registering for a plan."
-        />
-        <span className="products-intro-icon"><Icon name="products" /></span>
-      </div>
+      <FeatureIntro
+        icon="products"
+        id="products-heading"
+        title="Available Products"
+        description="Compare coverage, policy terms, and premiums before registering for a plan."
+      />
 
       <section className="products-catalog" aria-label="Available product catalog">
         {products.status === 'ready' && products.data.items.length > 0 ? (

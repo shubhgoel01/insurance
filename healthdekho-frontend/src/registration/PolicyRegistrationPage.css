@@ -5,36 +5,12 @@
   container-type: inline-size;
 }
 
-.registration-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: clamp(1.375rem, 3vw, 2rem);
-  border-radius: var(--radius-xl);
-  background: radial-gradient(ellipse at 94% 20%, #24516c, transparent 68%), var(--navy);
-  box-shadow: var(--shadow);
-}
-
-.registration-banner h1 { color: var(--surface); }
-.registration-banner .shared-page-header p { max-width: 38rem; color: #e0ecf5; }
-
-.registration-banner-icon,
 .registration-icon,
 .registration-step-marker {
   display: grid;
   place-items: center;
   flex: none;
   aspect-ratio: 1;
-}
-
-.registration-banner-icon {
-  width: 4rem;
-  border: var(--border-width) solid #579aab;
-  border-radius: var(--radius-lg);
-  background: #29536c;
-  color: var(--aqua);
-  font-size: 1.65rem;
 }
 
 .registration-progress {
@@ -254,7 +230,7 @@
   margin: 0;
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
-  background: radial-gradient(ellipse at 93% 20%, #22566b, transparent 75%), var(--navy);
+  background: var(--panel-forest);
   color: var(--surface);
 }
 
@@ -412,7 +388,6 @@
 
 @container (max-width: 31rem) {
   .registration-progress li { flex-direction: column; align-items: flex-start; padding: var(--space-2) var(--space-1); }
-  .registration-banner-icon { display: none; }
   .registration-selection { grid-template-columns: minmax(0, 1fr); }
   .registration-card-body { padding: var(--space-4); }
   .registration-premium-values { gap: var(--space-3); padding: var(--space-3); }

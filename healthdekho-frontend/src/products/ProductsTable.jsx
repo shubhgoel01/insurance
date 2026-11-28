@@ -5,13 +5,13 @@ import { formatLabel, formatMoney, formatTerm } from '../utils/insuranceDisplay.
 const columns = [
   { field: 'productCode', label: 'Product Code' },
   { field: 'policyName', label: 'Policy Name' },
-  { field: 'policyType', label: 'Policy Type', format: formatLabel },
+  { field: 'policyType', label: 'Policy Type', format: type => <span className="data-table-category">{formatLabel(type)}</span> },
   { field: 'termMonths', label: 'Policy Term', format: formatTerm },
   { field: 'sumInsured', label: 'Sum Insured', format: formatMoney, number: true },
   { field: 'premiumFrequency', label: 'Premium Frequency', format: formatLabel },
   {
     field: 'premiumAmount',
-    label: <>Premium Amount <span className="products-amount-caption">per installment</span></>,
+    label: <>Premium Amount <span className="data-table-caption">per installment</span></>,
     format: formatMoney,
     number: true,
   },

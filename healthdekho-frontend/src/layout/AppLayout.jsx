@@ -18,6 +18,7 @@ export default function AppLayout({ pages }) {
   const currentPage = matchPath('/policies/register', pathname)
     ? 'Register policy'
     : pages.find(({ path }) => matchPath({ path, end: false }, pathname))?.title
+  const groups = [...new Set(pages.map(page => page.group))]
 
   useEffect(() => {
     if (navigationOpen) {
@@ -65,18 +66,23 @@ export default function AppLayout({ pages }) {
         <ProfileMenu signOut={signOut} />
       </header>
       <aside className={navigationOpen ? 'sidebar sidebar--open' : 'sidebar'}>
-        <Link to="/dashboard" className="sidebar-brand"><BrandLogo onDark /></Link>
+        <Link to="/dashboard" className="sidebar-brand"><BrandLogo /></Link>
         <nav id="main-navigation" aria-label="Main navigation" ref={navigation}>
-          {pages.map(({ path, title, icon }) => (
-            <NavLink key={path} to={path} className="nav-link" end onClick={event => {
-              if (navigationOpen) {
-                setNavigationKey(null)
-                if (event.currentTarget.getAttribute('aria-current') === 'page') main.current?.focus()
-              }
-            }}>
-              <Icon name={icon} />
-              {title}
-            </NavLink>
+          {groups.map(group => (
+            <div className="sidebar-group" key={group}>
+              <p className="sidebar-group-label">{group}</p>
+              {pages.filter(page => page.group === group).map(({ path, title, icon }) => (
+                <NavLink key={path} to={path} className="nav-link" end onClick={event => {
+                  if (navigationOpen) {
+                    setNavigationKey(null)
+                    if (event.currentTarget.getAttribute('aria-current') === 'page') main.current?.focus()
+                  }
+                }}>
+                  <Icon name={icon} />
+                  {title}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>

@@ -3,35 +3,11 @@
   gap: var(--space-5);
 }
 
-.premium-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  padding: clamp(1.375rem, 3vw, 2rem);
-  border-radius: var(--radius-xl);
-  background: radial-gradient(ellipse at 94% 20%, #24566c, transparent 68%), var(--navy);
-  box-shadow: var(--shadow);
-}
-
-.premium-banner h1 { color: var(--surface); }
-.premium-banner .shared-page-header p { color: #e0ecf5; }
-
-.premium-banner-icon,
 .premium-section-icon {
   display: grid;
   flex: none;
   place-items: center;
   aspect-ratio: 1;
-}
-
-.premium-banner-icon {
-  width: 4rem;
-  border: 1px solid #579aab;
-  border-radius: var(--radius-lg);
-  background: #29536c;
-  color: var(--aqua);
-  font-size: 1.75rem;
 }
 
 .premium-section-icon {
@@ -122,8 +98,11 @@
   padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: #f5f8fb;
+  background: var(--panel-sky);
 }
+
+.premium-policy-name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.premium-policy-name .premium-section-icon { border: 1px solid #d4e1ec; background: var(--surface); color: #245d76; }
 
 .premium-payments .premium-policy-identity h3 {
   margin: 0;
@@ -150,12 +129,15 @@
 }
 
 .premium-policy-metrics > div {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  background: var(--panel-sky);
 }
 
-.premium-policy-metrics > div:last-child { border-color: #c6e3e0; background: var(--accent-surface); }
+.premium-policy-metrics > div:nth-child(2) { border-color: #cfe6d9; background: var(--panel-mint); }
+.premium-policy-metrics > div:last-child { border-color: #214a4a; background: var(--panel-forest); }
+.premium-policy-metrics > div:last-child :is(dt, dd) { color: var(--surface); }
 .premium-policy-metrics dt,
 .premium-receipt-amount dt { color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
@@ -183,16 +165,13 @@
 
 .premium-schedule .data-table-scroll { max-block-size: 32rem; overscroll-behavior-inline: contain; }
 .premium-schedule .data-table { min-width: 54rem; border-collapse: separate; border-spacing: 0; }
-.premium-schedule .data-table thead th { position: sticky; top: 0; z-index: 2; background: #eff4f8; }
+.premium-schedule .data-table thead th { position: sticky; top: 0; z-index: 2; }
 .premium-schedule .data-table thead .data-table-number { white-space: normal; }
 .premium-schedule .data-table tr > :first-child { position: sticky; inset-inline-start: 0; }
 .premium-schedule .data-table thead tr > :first-child { z-index: 3; }
-.premium-schedule .data-table tbody tr { --premium-row-background: var(--surface); }
-.premium-schedule .data-table tbody tr:nth-child(even) { --premium-row-background: #f9fbfd; }
-.premium-schedule .data-table tbody tr:has(input:checked) { --premium-row-background: #edf8f7; }
-.premium-schedule .data-table tbody tr > * { background: var(--premium-row-background); }
+.premium-schedule .data-table tbody tr:has(input:checked) { --table-row-surface: #ddf3e9; }
 .premium-schedule .data-table tbody tr > :first-child { z-index: 1; }
-.premium-schedule .data-table tr > :first-child { box-shadow: inset -1px 0 var(--border); }
+.premium-schedule .data-table tr > :first-child { box-shadow: inset -1px 0 #7a9d9a35; }
 .premium-schedule .data-table tbody td:nth-child(-n + 4) { white-space: nowrap; }
 .premium-schedule .data-table tr > :nth-child(2) { text-align: center; }
 .premium-schedule input[type='checkbox'] { width: 1.5rem; height: 1.5rem; margin: 0; vertical-align: middle; }
@@ -200,7 +179,7 @@
 .premium-payable {
   padding: var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--navy);
+  background: var(--panel-forest);
   color: #e0ecf5;
   font-size: var(--text-sm);
 }
@@ -261,7 +240,6 @@
 }
 
 @container (max-width: 31rem) {
-  .premium-banner-icon { display: none; }
   .premium-payments .payment-card-body { padding: var(--space-4); }
   .premium-policy-metrics { grid-template-columns: minmax(0, 1fr); }
   .premium-policy-metrics > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }

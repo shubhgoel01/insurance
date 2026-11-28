@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import FormField from '../components/FormField.jsx'
 import Icon from '../components/Icon.jsx'
-import PageHeader from '../components/PageHeader.jsx'
+import FeatureIntro from '../components/FeatureIntro.jsx'
 import { helpTopics, searchFaqs } from './helpFaqs.js'
 import './HelpPage.css'
 
@@ -102,12 +102,14 @@ function HelpResources() {
 export default function HelpPage() {
   return (
     <div className="help-page">
-      <div className="help-banner">
-        <PageHeader title="Help & Support"
-          description="Find answers about your account, insurance policies, and premium payments." />
-        <span className="help-banner-icon"><Icon name="help" /></span>
+      <FeatureIntro
+        icon="help"
+        className="help-banner"
+        title="Help & Support"
+        description="Find answers about your account, insurance policies, and premium payments."
+      >
         <a className="help-banner-link" href="#help-quick-links-title">Go to quick links</a>
-      </div>
+      </FeatureIntro>
       <div className="help-layout">
         <FaqSection />
         <HelpResources />

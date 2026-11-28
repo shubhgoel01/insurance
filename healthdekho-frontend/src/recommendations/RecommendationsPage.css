@@ -7,35 +7,11 @@
 
 .recommendations-page { container: recommendation-layout / inline-size; }
 
-.recommendation-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  padding: clamp(1.375rem, 3vw, 2rem);
-  border-radius: var(--radius-xl);
-  background: radial-gradient(ellipse at 90% 0%, #244d69 0%, transparent 66%), var(--navy);
-  box-shadow: var(--shadow);
-}
-
-.recommendation-banner h1 { color: var(--surface); }
-.recommendation-banner .shared-page-header p { max-width: 39rem; color: #e0ecf5; }
-
-.recommendation-banner-icon,
 .recommendation-panel-icon {
   display: grid;
   flex: none;
   aspect-ratio: 1;
   place-items: center;
-}
-
-.recommendation-banner-icon {
-  width: 4rem;
-  border: var(--border-width) solid #579aab;
-  border-radius: var(--radius-lg);
-  background: #29536c;
-  color: var(--aqua);
-  font-size: 1.65rem;
 }
 
 .recommendation-workspace {
@@ -53,6 +29,10 @@
 
 .recommendation-card[aria-labelledby='recommendation-form-title'] { container: recommendation-form / inline-size; }
 .recommendation-card-body { padding: var(--space-5); }
+.recommendation-workspace > .recommendation-card:nth-child(2) {
+  border-color: #d4e1ec;
+  background: var(--panel-sky);
+}
 
 .recommendation-card h2 {
   margin: 0;
@@ -119,6 +99,7 @@
   overflow-y: auto;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-md);
+  background: var(--surface);
   list-style: none;
 }
 
@@ -180,16 +161,12 @@
 }
 
 .recommendation-results .data-table { min-inline-size: 68.5rem; line-height: 1.4; }
-.recommendation-results thead { --recommendation-row: #edf3f9; }
-.recommendation-results tbody tr:nth-child(even) { --recommendation-row: #f8fafd; }
-.recommendation-results tbody tr:focus-within { --recommendation-row: var(--accent-surface); }
 
 .recommendation-results .data-table :is(th, td) {
-  padding: var(--space-3) var(--space-2);
-  background: var(--recommendation-row, var(--surface));
+  padding-inline: var(--space-2);
 }
 
-.recommendation-results .data-table thead th { vertical-align: bottom; white-space: normal; }
+.recommendation-results .data-table thead th { white-space: normal; }
 .recommendation-results .data-table thead th:nth-child(3) { min-inline-size: 6.5rem; }
 
 .recommendation-results .data-table tr > :first-child {
@@ -199,7 +176,7 @@
   min-inline-size: 7.5rem;
   max-inline-size: 9rem;
   padding-inline-start: var(--space-4);
-  border-inline-end: var(--border-width) solid var(--border);
+  box-shadow: inset -1px 0 #7a9d9a35;
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -214,18 +191,6 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-
-.recommendation-results .register-policy-link {
-  display: inline-flex;
-  min-height: 2.5rem;
-  align-items: center;
-  border-radius: var(--radius-sm);
-  background: var(--accent-surface);
-  color: var(--link);
-  white-space: nowrap;
-}
-
-.recommendation-results .register-policy-link:hover { background: #dcefed; }
 
 .recommendation-scroll-hint {
   display: none;
@@ -254,15 +219,10 @@
 
 @media (max-width: 32rem) {
   .recommendations-page, .recommendation-workspace { gap: var(--space-4); }
-  .recommendation-banner-icon { display: none; }
   .recommendation-card-body { padding: var(--space-4); }
   .recommendation-results .data-table tr > :first-child {
     min-inline-size: 7rem;
     max-inline-size: 7rem;
     padding-inline-start: var(--space-3);
   }
-}
-
-@media (hover: hover) {
-  .recommendation-results tbody tr:hover { --recommendation-row: var(--accent-surface); }
 }

@@ -8,7 +8,7 @@
 
 .auth-header {
   border-bottom: var(--border-width) solid var(--border);
-  background: var(--surface);
+  background: #ffffffea;
 }
 
 .auth-header-inner,
@@ -34,7 +34,7 @@
 .auth-page {
   display: grid;
   grid-template-columns: minmax(0, 1.045fr) minmax(0, 1fr);
-  min-height: 38.5rem;
+  min-height: 39rem;
   margin-block: clamp(1.25rem, 4.4vh, 3.25rem);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-xl);
@@ -43,16 +43,27 @@
 }
 
 .auth-panel {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: end;
   gap: var(--space-5);
   min-width: 0;
-  padding: clamp(2rem, 4vw, 3.75rem) clamp(2rem, 4vw, 4rem) var(--space-8);
+  overflow: hidden;
+  padding: clamp(2rem, 4vw, 3.75rem);
   border-start-start-radius: inherit;
   border-end-start-radius: inherit;
-  background: radial-gradient(ellipse at 54% 71%, #214764 0, transparent 62%), var(--navy);
+  background: var(--navy);
   color: white;
+}
+
+.auth-panel::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(0deg, #082522f5 4%, #0b2824ca 29%, #0f2d263b 63%, #142b4900 88%);
+  content: '';
 }
 
 .auth-panel-title {
@@ -72,10 +83,14 @@
 }
 
 .auth-illustration {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
   display: block;
   width: 100%;
-  height: auto;
-  align-self: center;
+  height: 100%;
+  object-fit: cover;
+  object-position: 67% 46%;
 }
 
 .auth-content {
@@ -88,8 +103,8 @@
 .auth-card { width: min(100%, 27rem); }
 
 .auth-card .shared-page-header { margin-bottom: var(--space-6); }
-.auth-card h1 { font-size: clamp(1.8rem, 3vw, 2.2rem); }
-.auth-card .shared-page-header p { font-size: var(--text-sm); }
+.auth-card h1 { font-size: clamp(2rem, 3.55vw, 2.85rem); }
+.auth-card .shared-page-header p { font-size: var(--text-base); }
 
 .auth-card fieldset {
   display: grid;
@@ -205,17 +220,15 @@
   .auth-page { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 
   .auth-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(6rem, .65fr);
-    align-items: center;
-    gap: var(--space-2);
-    padding: clamp(1rem, 4vw, 2rem);
+    min-height: clamp(12.75rem, 35vw, 18rem);
+    padding: clamp(1.25rem, 4vw, 2rem);
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
 
   .auth-panel-title { font-size: clamp(1.65rem, 4.7vw, 2.75rem); }
-  .auth-panel-description { margin-top: var(--space-2); font-size: var(--text-sm); }
-  .auth-illustration { max-width: 16rem; justify-self: end; }
+  .auth-panel-description { max-width: 36ch; margin-top: var(--space-2); font-size: var(--text-sm); }
+  .auth-illustration { object-position: 65% 46%; }
+  .auth-panel::after { background: linear-gradient(85deg, #082522e7, #0b282496 58%, #0f2d2614); }
   .auth-card .shared-page-header { margin-bottom: var(--space-5); }
 }
 

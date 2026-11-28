@@ -6,7 +6,7 @@ import { requireResponse } from '../api/responseValidation.js'
 import { useApiRead } from '../api/useApiRead.js'
 import Feedback from '../components/Feedback.jsx'
 import Icon from '../components/Icon.jsx'
-import PageHeader from '../components/PageHeader.jsx'
+import FeatureIntro from '../components/FeatureIntro.jsx'
 import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
 import { PaymentCheckout, PaymentHeading, PaymentPolicyPicker } from './PaymentControls.jsx'
 import { InstallmentSchedule, PaymentHistory, PaymentReceipt, PolicySummary } from './PaymentDetails.jsx'
@@ -248,10 +248,11 @@ export default function PaymentsPage() {
 
   return (
     <div className="payments-page premium-payments">
-      <div className="premium-banner">
-        <PageHeader title="Premium Payments" description="Review your installments, make a payment, and keep track of your receipts." />
-        <span className="premium-banner-icon"><Icon name="payments" /></span>
-      </div>
+      <FeatureIntro
+        icon="payments"
+        title="Premium Payments"
+        description="Review your installments, make a payment, and keep track of your receipts."
+      />
       <PaymentPolicyPicker policyNumber={policyNumber} policies={policies} onSelect={selectPolicy} disabled={locked} />
       {validPolicyNumber(policyNumber) && (
         <PolicyPayments key={policyNumber} policyNumber={policyNumber} coverage={coverage}

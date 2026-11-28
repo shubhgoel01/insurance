@@ -14,21 +14,34 @@
 
 .data-table th,
 .data-table td {
-  padding: .8rem .75rem;
+  padding: .95rem .75rem;
   border-top: 1px solid var(--border);
+  background: var(--table-row-surface, var(--surface));
 }
 
 .data-table tr > :first-child { padding-inline-start: 1.25rem; }
 .data-table tr > :last-child { padding-inline-end: 1.25rem; }
 
 .data-table thead {
-  background: #f1f5f8;
-  color: var(--navy);
+  --table-row-surface: var(--table-heading-surface);
+  color: #f1f8fb;
   line-height: 1.3;
 }
 
+.data-table thead th {
+  padding-block: .8rem;
+  border-color: var(--table-heading-surface);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  vertical-align: bottom;
+}
+
+.data-table tbody tr:nth-child(even) { --table-row-surface: var(--table-row-alternate); }
+.data-table tbody tr:focus-within { --table-row-surface: var(--table-row-highlight); }
 .data-table tbody th {
   color: var(--navy);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -38,19 +51,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+.data-table tbody .data-table-number { color: var(--navy); font-weight: var(--weight-semibold); }
 .data-table a { font-weight: 650; }
 .data-table-label { display: none; }
 
-.register-policy-link {
-  display: inline-block;
-  padding: .35rem .7rem;
-  border: 1px solid #b3dcd5;
-  border-radius: .45rem;
-  background: #edf8f6;
-  text-decoration: none;
+.data-table-caption {
+  display: block;
+  color: #bad3de;
+  font-size: .75rem;
+  font-weight: var(--weight-medium);
 }
 
-.register-policy-link:hover { background: #def1ee; }
+.data-table-action {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid #baded1;
+  border-radius: var(--radius-sm);
+  background: #edf8f2;
+  color: var(--link);
+  font-size: var(--text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.data-table-action:is(:hover, :focus-visible) {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: var(--surface);
+}
+
+.data-table-category {
+  display: inline-block;
+  padding: .2rem .55rem;
+  border-radius: var(--radius-sm);
+  background: #ecf2f7;
+  color: #345465;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+@media (hover: hover) {
+  .data-table tbody tr:hover { --table-row-surface: var(--table-row-highlight); }
+}
 
 @media (max-width: 720px) {
   .data-table--stacked thead {
@@ -68,6 +115,7 @@
   .data-table--stacked tbody tr {
     padding: .6rem 1rem;
     border-top: 1px solid var(--border);
+    background: var(--table-row-surface, var(--surface));
   }
 
   .data-table--stacked tbody th,

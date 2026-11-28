@@ -4,7 +4,7 @@ import { isRequestTimeout } from '../api/requestFeedback.js'
 import { InvalidResponseError } from '../api/responseValidation.js'
 import { useApiRead } from '../api/useApiRead.js'
 import Icon from '../components/Icon.jsx'
-import PageHeader from '../components/PageHeader.jsx'
+import FeatureIntro from '../components/FeatureIntro.jsx'
 import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
 import { useCustomerProfile } from '../profile/useCustomerProfile.js'
 import { formatTerm } from '../utils/insuranceDisplay.js'
@@ -176,13 +176,11 @@ export default function RecommendationsPage() {
 
   return (
     <div className="recommendations-page">
-      <div className="recommendation-banner">
-        <PageHeader
-          title="AI Insurance Recommendations"
-          description="Find available insurance plans based on your preferences and see why each plan was recommended."
-        />
-        <span className="recommendation-banner-icon"><Icon name="recommendations" /></span>
-      </div>
+      <FeatureIntro
+        icon="recommendations"
+        title="AI Insurance Recommendations"
+        description="Find available insurance plans based on your preferences and see why each plan was recommended."
+      />
       <div className="recommendation-workspace">
         <RecommendationForm profile={profile} result={result} onGenerate={generate} />
         <RecommendationHistory history={history} selectedId={selectedId} onOpen={openSavedRecommendation} />

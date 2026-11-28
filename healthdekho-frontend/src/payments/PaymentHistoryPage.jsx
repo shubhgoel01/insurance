@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useApiRead } from '../api/useApiRead.js'
 import Feedback from '../components/Feedback.jsx'
 import Icon from '../components/Icon.jsx'
-import PageHeader from '../components/PageHeader.jsx'
+import FeatureIntro from '../components/FeatureIntro.jsx'
 import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
 import { formatMoney } from '../utils/insuranceDisplay.js'
 import CustomerHistoryFilters from './CustomerHistoryFilters.jsx'
@@ -115,11 +115,11 @@ export default function PaymentHistoryPage() {
 
   return (
     <div className="customer-payment-history">
-      <div className="customer-history-intro">
-        <PageHeader title="Payment History"
-          description="Review recorded payments across your policies, newest first." />
-        <span className="customer-history-intro-icon"><Icon name="history" /></span>
-      </div>
+      <FeatureIntro
+        icon="history"
+        title="Payment History"
+        description="Review recorded payments across your policies, newest first."
+      />
       {items.length > 0 && <HistorySummary items={items} skipped={result.data.skipped} />}
       <section className="customer-history-card" aria-labelledby="payment-history-title">
         <header className="customer-history-heading">

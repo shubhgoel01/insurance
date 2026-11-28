@@ -6,7 +6,7 @@ import { useApiRead } from '../api/useApiRead.js'
 import Feedback from '../components/Feedback.jsx'
 import FormField from '../components/FormField.jsx'
 import Icon from '../components/Icon.jsx'
-import PageHeader from '../components/PageHeader.jsx'
+import FeatureIntro from '../components/FeatureIntro.jsx'
 import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
 import { useCustomerProfile } from '../profile/useCustomerProfile.js'
 import RegistrationConfirmation from './RegistrationConfirmation.jsx'
@@ -147,13 +147,11 @@ function RegistrationFlow({ preselection }) {
 
   return (
     <>
-      <div className="registration-banner">
-        <PageHeader
-          title="Register a policy"
-          description="Choose a plan and start date, then review your details before you confirm."
-        />
-        <span className="registration-banner-icon"><Icon name="products" /></span>
-      </div>
+      <FeatureIntro
+        icon="products"
+        title="Register a policy"
+        description="Choose a plan and start date, then review your details before you confirm."
+      />
       <RegistrationProgress current={step} />
 
       <section className="registration-card" aria-labelledby="registration-step-title">
