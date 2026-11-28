@@ -1,64 +1,100 @@
-import { useEffect, useState } from 'react'
-import { api } from '../api/client.js'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { useApiRead } from '../api/useApiRead.js'
+import Feedback from '../components/Feedback.jsx'
+import Icon from '../components/Icon.jsx'
+import PageHeader from '../components/PageHeader.jsx'
+import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
+import { formatMoney } from '../utils/insuranceDisplay.js'
+import CustomerHistoryFilters from './CustomerHistoryFilters.jsx'
 import { PaymentHistory } from './PaymentDetails.jsx'
-import { paymentResponseConfig } from './paymentAmounts.js'
-import './PaymentsPage.css'
+import {
+  emptyHistoryFilters, filterHistoryPage, historyPageSize, invalidDateRange, readCustomerPaymentHistory, summarizeHistoryPage,
+} from './customerPaymentHistory.js'
+import { fromPaise } from './paymentAmounts.js'
+import './PaymentHistoryPage.css'
 
-function PaymentHistoryResults({ page, onPageChange }) {
-  const [result, setResult] = useState({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+function HistorySummary({ items, skipped }) {
+  const { transactions, amountPaid, penaltyAmount } = summarizeHistoryPage(items)
+  const displayAmount = amount => amount == null ? 'Unavailable' : formatMoney(fromPaise(amount))
+  const metrics = [
+    ['Transactions', transactions, 'history'],
+    ['Amount paid', displayAmount(amountPaid), 'payments'],
+    ['Penalties included', displayAmount(penaltyAmount), 'alert-circle'],
+  ]
 
-  useEffect(() => {
-    const controller = new AbortController()
+  return (
+    <section aria-labelledby="history-summary-title">
+      <div className="customer-history-summary-heading">
+        <h2 id="history-summary-title">{skipped ? 'Totals for valid transactions on this page' : 'Current page totals'}</h2>
+        <p>Before filters · Amount paid includes penalties</p>
+      </div>
+      <dl className="customer-history-metrics">
+        {metrics.map(([label, amount, icon]) => (
+          <div key={label}>
+            <dt><span className="customer-history-metric-icon"><Icon name={icon} /></span>{label}</dt>
+            <dd>{amount}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
 
-    async function load() {
-      try {
-        const { data } = await api.get('/api/payments/history', {
-          ...paymentResponseConfig,
-          params: { page },
-          signal: controller.signal,
-        })
-        if (!Array.isArray(data?.items)) throw new Error('Unexpected payment history response')
-        if (!controller.signal.aborted) setResult({ status: 'ready', data })
-      } catch {
-        if (!controller.signal.aborted) setResult({ status: 'error' })
-      }
-    }
+export function HistoryPagination({ page, result, onPageChange }) {
+  return (
+    <nav className="customer-history-pagination" aria-label="Payment history pages">
+      <p><strong>Page {page + 1}</strong><span>Up to {historyPageSize} per page</span></p>
+      <div>
+        <button className="secondary-button" type="button" disabled={page === 0 || result.status === 'loading'}
+          onClick={() => onPageChange(page - 1)}>Previous</button>
+        <button className="secondary-button" type="button" disabled={result.status !== 'ready' || !result.data.hasNext}
+          onClick={() => onPageChange(page + 1)}>Next</button>
+      </div>
+    </nav>
+  )
+}
 
-    load()
-    return () => controller.abort()
-  }, [page, attempt])
-
-  function retry() {
-    setResult({ status: 'loading' })
-    setAttempt(previous => previous + 1)
-  }
-
-  if (result.status === 'loading') return <p className="payment-card-body" role="status">Loading payment history…</p>
+export function HistoryResults({ result, page, filters, onRetry }) {
+  if (result.status === 'loading') return (
+    <div className="customer-history-state"><Feedback>Loading payment history…</Feedback></div>
+  )
   if (result.status === 'error') return (
-    <div className="payment-card-body">
-      <p className="payment-error" role="alert">Could not load payment history.</p>
-      <button className="secondary-button" type="button" onClick={retry}>Try again</button>
-      {page > 0 && <button className="secondary-button" type="button" onClick={() => onPageChange(page - 1)}>Previous page</button>}
+    <div className="customer-history-state">
+      <Feedback tone="error">{result.message ?? 'Could not load payment history. Try loading this page again.'}</Feedback>
+      <button className="secondary-button" type="button" onClick={onRetry}>Try again</button>
     </div>
   )
 
-  const { items, hasNext } = result.data
-  if (page === 0 && items.length === 0) {
-    return <p className="payment-card-body payment-muted" role="status">You have no payments yet.</p>
-  }
+  const { items, skipped } = result.data
+  if (!items.length) return (
+    <div className="customer-history-state">
+      <Feedback>{page === 0 ? 'You have no recorded payments yet.' : 'There are no transactions on this page.'}</Feedback>
+      {page === 0 && <Link className="secondary-button" to="/payments">Go to Premium Payments</Link>}
+    </div>
+  )
+  if (invalidDateRange(filters)) return (
+    <div className="customer-history-state"><Feedback>Correct the date range to see matching transactions.</Feedback></div>
+  )
 
+  const rows = filterHistoryPage(items, filters)
   return (
     <>
-      <PaymentHistory entries={items} customerWide />
-      {(page > 0 || hasNext) && (
-        <nav className="payment-card-body payment-history-pagination" aria-label="Payment history pages">
-          <button className="secondary-button" type="button" disabled={page === 0}
-            onClick={() => onPageChange(page - 1)}>Previous</button>
-          <span aria-live="polite">Page {page + 1}</span>
-          <button className="secondary-button" type="button" disabled={!hasNext}
-            onClick={() => onPageChange(page + 1)}>Next</button>
-        </nav>
+      {skipped > 0 && (
+        <div className="customer-history-state"><SkippedRecordsNotice count={skipped} /></div>
+      )}
+      <div className="customer-history-results-bar">
+        <p role="status">Showing {rows.length} of {items.length} {items.length === 1 ? 'transaction' : 'transactions'} on this page</p>
+        {rows.length > 0 && (
+          <p className="customer-history-scroll-hint" id="customer-history-scroll-hint">Scroll horizontally to see all columns.</p>
+        )}
+      </div>
+      {rows.length ? (
+        <div className="customer-history-table"><PaymentHistory entries={rows} customerWide /></div>
+      ) : (
+        <div className="customer-history-state">
+          <Feedback>No transactions on this page match your filters.</Feedback>
+        </div>
       )}
     </>
   )
@@ -66,16 +102,32 @@ function PaymentHistoryResults({ page, onPageChange }) {
 
 export default function PaymentHistoryPage() {
   const [page, setPage] = useState(0)
+  const result = useApiRead(readCustomerPaymentHistory, page, 'Could not load payment history. Try loading this page again.')
+  const [filters, setFilters] = useState(emptyHistoryFilters)
+  const resultsHeading = useRef(null)
+  const items = result.data?.items ?? []
+
+  function changePage(nextPage) {
+    resultsHeading.current?.focus()
+    setPage(nextPage)
+    result.retry()
+  }
 
   return (
-    <div className="payments-page">
-      <div className="page-heading">
-        <h1>Payment History</h1>
-        <p>View payments across your policies, newest first.</p>
+    <div className="customer-payment-history">
+      <div className="customer-history-intro">
+        <PageHeader title="Payment History"
+          description="Review recorded payments across your policies, newest first." />
+        <span className="customer-history-intro-icon"><Icon name="history" /></span>
       </div>
-      <section className="payment-card" aria-labelledby="payment-history-title">
-        <h2 className="payment-card-body" id="payment-history-title">Transactions</h2>
-        <PaymentHistoryResults key={page} page={page} onPageChange={setPage} />
+      {items.length > 0 && <HistorySummary items={items} skipped={result.data.skipped} />}
+      <section className="customer-history-card" aria-labelledby="payment-history-title">
+        <header className="customer-history-heading">
+          <h2 id="payment-history-title" ref={resultsHeading} tabIndex={-1}>Transactions</h2>
+        </header>
+        {items.length > 0 && <CustomerHistoryFilters items={items} filters={filters} onChange={setFilters} />}
+        <HistoryResults result={result} page={page} filters={filters} onRetry={() => changePage(page)} />
+        <HistoryPagination page={page} result={result} onPageChange={changePage} />
       </section>
     </div>
   )

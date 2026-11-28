@@ -53,7 +53,7 @@
 .register-policy-link:hover { background: #def1ee; }
 
 @media (max-width: 720px) {
-  .data-table thead {
+  .data-table--stacked thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -61,17 +61,17 @@
     clip-path: inset(50%);
   }
 
-  .data-table,
-  .data-table tbody,
-  .data-table tr { display: block; }
+  .data-table--stacked,
+  .data-table--stacked tbody,
+  .data-table--stacked tr { display: block; }
 
-  .data-table tbody tr {
+  .data-table--stacked tbody tr {
     padding: .6rem 1rem;
     border-top: 1px solid var(--border);
   }
 
-  .data-table tbody th,
-  .data-table tbody td {
+  .data-table--stacked tbody th,
+  .data-table--stacked tbody td {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     align-items: baseline;
@@ -82,10 +82,10 @@
     white-space: normal;
   }
 
-  .data-table tbody tr > :first-child,
-  .data-table tbody tr > :last-child { padding-inline: 0; }
+  .data-table--stacked tbody tr > :first-child,
+  .data-table--stacked tbody tr > :last-child { padding-inline: 0; }
 
-  .data-table-label {
+  .data-table--stacked .data-table-label {
     display: block;
     color: var(--muted);
     font-weight: 600;
@@ -93,7 +93,7 @@
     white-space: normal;
   }
 
-  .data-table-value {
+  .data-table--stacked .data-table-value {
     overflow-wrap: anywhere;
     text-align: right;
     white-space: normal;

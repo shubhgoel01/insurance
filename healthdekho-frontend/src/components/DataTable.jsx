@@ -1,9 +1,10 @@
 import './DataTable.css'
 
-export default function DataTable({ labelledBy, columns, rows, rowId }) {
+export default function DataTable({ id, ref, labelledBy, describedBy, columns, rows, rowId, stackOnMobile = true }) {
   return (
-    <div className="data-table-scroll" role="region" aria-labelledby={labelledBy} tabIndex={0}>
-      <table className="data-table" role="table" aria-labelledby={labelledBy}>
+    <div id={id} ref={ref} className="data-table-scroll" role="region" aria-labelledby={labelledBy}
+      aria-describedby={describedBy} tabIndex={0}>
+      <table className={stackOnMobile ? 'data-table data-table--stacked' : 'data-table'} role="table" aria-labelledby={labelledBy}>
         <thead role="rowgroup">
           <tr role="row">
             {columns.map(({ field, label, number }) => (

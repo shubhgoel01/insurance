@@ -1,7 +1,11 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import DataTable from '../components/DataTable.jsx'
+import DetailList from '../components/DetailList.jsx'
+import Icon from '../components/Icon.jsx'
+import StatusBadge from '../components/StatusBadge.jsx'
 import { formatDate, formatLabel, formatMoney, formatTerm } from '../utils/insuranceDisplay.js'
-import { paymentMethods } from './paymentAmounts.js'
+import { fromPaise, paymentMethods, toPaise } from './paymentAmounts.js'
 
 const moneyColumn = (field, label) => ({ field, label, format: formatMoney, number: true })
 const methodLabel = method => paymentMethods[method] ?? formatLabel(method)
@@ -15,50 +19,70 @@ function paymentBadge(status) {
   const tone = {
     PAID: 'success',
     FULLY_PAID: 'success',
-    PARTIALLY_PAID: 'partial',
-    OVERDUE: 'overdue',
+    PARTIALLY_PAID: 'warning',
+    OVERDUE: 'error',
   }[status] ?? 'neutral'
-  return <span className={`payment-badge payment-badge--${tone}`}>{formatLabel(status)}</span>
+  return <StatusBadge tone={tone}>{formatLabel(status)}</StatusBadge>
 }
 
-function SummaryFields({ fields }) {
+function premiumPaid(_, row) {
+  // The read DTO supplies scheduled and outstanding principal. Their difference excludes penalties.
+  const scheduled = toPaise(row.scheduledPremiumAmount)
+  const outstanding = toPaise(row.outstandingPremium)
+  return scheduled == null || outstanding == null || outstanding > scheduled
+    ? 'Unavailable'
+    : formatMoney(fromPaise(scheduled - outstanding))
+}
+
+export function PolicySummary({ policy, coverage }) {
+  const totals = [
+    ['Total premium payable', policy.totalPremiumPayable],
+    ['Total premium paid', policy.totalPremiumPaid],
+    ['Outstanding premium', policy.totalRemainingPremiumAmount],
+  ]
+
   return (
-    <dl className="payment-summary-fields">
-      {fields.map(([label, value]) => (
-        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-      ))}
-    </dl>
+    <>
+      <div className="premium-policy-identity">
+        <div>
+          <h3>{policy.policyName}</h3>
+          <p>{policy.policyNumber}</p>
+        </div>
+        <div className="premium-policy-status">
+          <span>Payment status</span>
+          {paymentBadge(policy.policyPaymentStatus)}
+        </div>
+      </div>
+      <dl className="premium-policy-metrics">
+        {totals.map(([label, amount]) => (
+          <div key={label}><dt>{label}</dt><dd>{formatMoney(amount)}</dd></div>
+        ))}
+      </dl>
+      <DetailList fields={[
+        ['Customer name', policy.customerName],
+        ['Policy term', formatTerm(policy.termMonths)],
+        ['Start date', formatDate(policy.startDate)],
+        ['Maturity date', formatDate(policy.maturityDate)],
+        ...(coverage?.sumInsured != null ? [['Sum insured', formatMoney(coverage.sumInsured)]] : []),
+        ...(coverage?.premiumFrequency ? [['Premium frequency', formatLabel(coverage.premiumFrequency)]] : []),
+      ]} />
+    </>
   )
 }
 
-export function PolicySummary({ policy }) {
-  return <SummaryFields fields={[
-    ['Policy Number', policy.policyNumber],
-    ['Customer Name', policy.customerName],
-    ['Policy Name', policy.policyName],
-    ['Policy Term', formatTerm(policy.termMonths)],
-    ['Policy Start Date', formatDate(policy.startDate)],
-    ['Policy Maturity Date', formatDate(policy.maturityDate)],
-    ['Total Premium Payable', formatMoney(policy.totalPremiumPayable)],
-    ['Total Premium Paid', formatMoney(policy.totalPremiumPaid)],
-    ['Total Remaining Premium', formatMoney(policy.totalRemainingPremiumAmount)],
-    ['Policy Payment Status', paymentBadge(policy.policyPaymentStatus)],
-  ]} />
-}
-
 const scheduleColumns = [
-  { field: 'installmentNumber', label: 'Installment Number' },
-  moneyColumn('scheduledPremiumAmount', 'Scheduled Premium Amount'),
-  { field: 'dueDate', label: 'Due Date', format: formatDate },
-  { field: 'gracePeriodEndDate', label: 'Grace Period End Date', format: formatDate },
-  { field: 'paymentStatus', label: 'Payment Status', format: paymentBadge },
-  moneyColumn('outstandingPremium', 'Outstanding Premium'),
-  moneyColumn('applicablePenalty', 'Applicable Penalty'),
+  { field: 'dueDate', label: 'Due date', format: formatDate },
+  { field: 'gracePeriodEndDate', label: 'Grace period ends', format: formatDate },
+  moneyColumn('scheduledPremiumAmount', 'Scheduled premium'),
+  { field: 'premiumPaid', label: 'Premium paid', format: premiumPaid, number: true },
+  moneyColumn('outstandingPremium', 'Outstanding premium'),
+  moneyColumn('applicablePenalty', 'Applicable penalty'),
+  { field: 'paymentStatus', label: 'Payment status', format: paymentBadge },
 ]
 
 export function InstallmentSchedule({ installments, selected, onToggle, canSelect, disabled }) {
   const columns = [
-    ...scheduleColumns,
+    { field: 'installmentNumber', label: 'No.' },
     {
       field: 'selection',
       label: 'Select',
@@ -70,33 +94,39 @@ export function InstallmentSchedule({ installments, selected, onToggle, canSelec
           disabled={disabled}
           onChange={() => onToggle(row.installmentNumber)}
         />
-      ) : <span aria-label="Unavailable for selection">—</span>,
+      ) : <span><span aria-hidden="true">—</span><span className="sr-only">Unavailable for selection</span></span>,
     },
+    ...scheduleColumns,
   ]
 
-  return <DataTable labelledBy="payment-schedule-title" columns={columns} rows={installments} rowId="installmentNumber" />
+  return (
+    <DataTable labelledBy="payment-schedule-title" describedBy="payment-schedule-scroll"
+      columns={columns} rows={installments} rowId="installmentNumber" stackOnMobile={false} />
+  )
 }
 
-const historyColumns = [
-  { field: 'paymentDate', label: 'Payment Date', format: formatDate },
-  moneyColumn('amountPaid', 'Amount Paid'),
-  moneyColumn('penaltyAmount', 'Penalty Amount'),
-  { field: 'transactionReference', label: 'Transaction Reference' },
-  { field: 'paymentMethod', label: 'Payment Method', format: methodLabel },
-]
+const historyColumns = {
+  date: { field: 'paymentDate', label: 'Payment Date', format: formatDate },
+  paid: moneyColumn('amountPaid', 'Amount Paid'),
+  penalty: moneyColumn('penaltyAmount', 'Penalty Amount'),
+  reference: { field: 'transactionReference', label: 'Transaction Reference' },
+  method: { field: 'paymentMethod', label: 'Payment Method', format: methodLabel },
+}
+const policyHistoryColumns = Object.values(historyColumns)
 
 const customerHistoryColumns = [
   { field: 'policyNumber', label: 'Policy Number', format: number => (
     <Link className="text-link" to={`/payments?policyNumber=${encodeURIComponent(number)}`}>{number}</Link>
   ) },
-  ...historyColumns,
+  historyColumns.date, historyColumns.reference, historyColumns.method, historyColumns.paid, historyColumns.penalty,
 ]
 
 export function PaymentHistory({ entries, customerWide = false }) {
-  const columns = customerWide ? customerHistoryColumns : historyColumns
+  const columns = customerWide ? customerHistoryColumns : policyHistoryColumns
   const emptyMessage = customerWide ? 'No payments on this page.' : 'There are no payments for this policy yet.'
   return entries.length
-    ? <DataTable labelledBy="payment-history-title" columns={columns} rows={entries} rowId="transactionReference" />
+    ? <DataTable labelledBy="payment-history-title" columns={columns} rows={entries} rowId="transactionReference"
+        stackOnMobile={!customerWide} describedBy={customerWide ? 'customer-history-scroll-hint' : undefined} />
     : <p className="payment-card-body payment-muted" role="status">{emptyMessage}</p>
 }
 
@@ -112,24 +142,37 @@ const allocationColumns = [
 ]
 
 export function PaymentReceipt({ receipt }) {
+  const heading = useRef(null)
+  useEffect(() => { heading.current?.focus() }, [])
+
   const fields = [
-    ['Policy Number', receipt.policyNumber],
-    ['Payment Date', formatDate(receipt.paymentDate)],
-    ['Payment Method', methodLabel(receipt.paymentMethod)],
-    ['Total Amount Paid', formatMoney(receipt.totalAmountPaid)],
-    ['Policy Payment Status', paymentBadge(receipt.policyPaymentStatus)],
+    ['Policy number', receipt.policyNumber],
+    ['Payment date', formatDate(receipt.paymentDate)],
+    ['Payment method', methodLabel(receipt.paymentMethod)],
+    ['Policy payment status', paymentBadge(receipt.policyPaymentStatus)],
   ]
   if (receipt.createdAt) {
-    fields.splice(2, 0, ['Processing Time', `${processingTime.format(new Date(receipt.createdAt))} IST`])
+    fields.splice(2, 0, ['Processing time', `${processingTime.format(new Date(receipt.createdAt))} IST`])
   }
 
   return (
-    <section className="payment-card" aria-labelledby="payment-receipt-title">
+    <section className="payment-card premium-receipt" aria-labelledby="payment-receipt-title">
       <div className="payment-card-body">
-        <p className="notice notice-success" role="status">Payment recorded successfully.</p>
-        <h2 id="payment-receipt-title">Payment receipt</h2>
-        <SummaryFields fields={fields} />
-        <h3 id="payment-allocations-title">Installment allocations</h3>
+        <div className="premium-receipt-heading">
+          <div className="premium-section-heading">
+            <span className="premium-section-icon"><Icon name="check-circle" /></span>
+            <div>
+              <h2 id="payment-receipt-title" tabIndex={-1} ref={heading}>Payment receipt</h2>
+              <p role="status">Payment recorded successfully.</p>
+            </div>
+          </div>
+          <dl className="premium-receipt-amount">
+            <dt>Total amount paid</dt>
+            <dd>{formatMoney(receipt.totalAmountPaid)}</dd>
+          </dl>
+        </div>
+        <DetailList fields={fields} />
+        <h3 id="payment-allocations-title">Transactions and updated installment balances</h3>
       </div>
       <DataTable
         labelledBy="payment-allocations-title"
@@ -137,6 +180,10 @@ export function PaymentReceipt({ receipt }) {
         rows={receipt.allocations}
         rowId="transactionReference"
       />
+      <div className="premium-receipt-actions">
+        <Link to="/dashboard" className="secondary-button">Back to Dashboard</Link>
+        <Link to="/payment-history" className="primary-button">View Payment History</Link>
+      </div>
     </section>
   )
 }

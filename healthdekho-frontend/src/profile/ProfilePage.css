@@ -1,0 +1,155 @@
+.customer-profile-page {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-6);
+  container-type: inline-size;
+}
+
+.customer-profile-overview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: var(--radius-xl);
+  background: radial-gradient(ellipse at 98% 0%, #24566c, transparent 68%), var(--navy);
+  color: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.customer-profile-avatar,
+.customer-profile-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  aspect-ratio: 1;
+}
+
+.customer-profile-avatar {
+  width: clamp(3.25rem, 7vw, 4.5rem);
+  border: var(--border-width) solid #579aab;
+  border-radius: var(--radius-lg);
+  background: #29536c;
+  color: var(--aqua);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+
+.customer-profile-overview h2 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(1.25rem, 3vw, 1.875rem);
+  letter-spacing: -.03em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.customer-profile-access {
+  width: fit-content;
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-width) solid #648394;
+  border-radius: var(--radius-pill);
+  color: #e0ecf5;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.customer-profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.customer-profile-card {
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.customer-profile-card-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.customer-profile-icon {
+  width: 2.75rem;
+  border-radius: var(--radius-md);
+  background: var(--accent-surface);
+  color: var(--link);
+  font-size: var(--text-lg);
+}
+
+.customer-profile-card-heading h2 {
+  margin: 0;
+  color: var(--navy);
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+
+.customer-profile-groups {
+  margin-top: var(--space-5);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+}
+
+.customer-profile-groups > section { padding: var(--space-4); }
+.customer-profile-groups > section + section { border-top: var(--border-width) solid var(--border); }
+
+.customer-profile-groups h3 {
+  margin: 0;
+  color: var(--navy);
+  font-size: var(--text-base);
+}
+
+.customer-profile-card .detail-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.customer-profile-card > .detail-list {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: var(--space-5);
+}
+
+.customer-profile-card dd { color: var(--navy); }
+.customer-profile-missing { color: var(--muted); }
+
+.customer-profile-session {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--border);
+}
+
+.customer-profile-session p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.customer-profile-session .secondary-button { min-height: var(--control-height); }
+.customer-profile-card .notice { margin: var(--space-4) 0 0; }
+.customer-profile-retry .secondary-button { margin-top: var(--space-3); }
+
+@container (max-width: 42rem) {
+  .customer-profile-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 30rem) {
+  .customer-profile-overview { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); }
+  .customer-profile-avatar { grid-row: span 2; }
+  .customer-profile-access { grid-column: 2; }
+  .customer-profile-card { padding: var(--space-4); }
+  .customer-profile-groups > section:last-child .detail-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 32rem) {
+  .customer-profile-page,
+  .customer-profile-grid { gap: var(--space-4); }
+}

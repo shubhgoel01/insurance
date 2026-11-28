@@ -1,8 +1,4 @@
-const moneyFields = new Set([
-  'totalPremiumPayable', 'totalPremiumPaid', 'totalRemainingPremiumAmount',
-  'scheduledPremiumAmount', 'outstandingPremium', 'applicablePenalty',
-  'amountPaid', 'penaltyAmount', 'totalAmountPaid', 'premiumApplied', 'cumulativePremiumPaid',
-])
+export { moneyResponseConfig as paymentResponseConfig } from '../api/moneyResponse.js'
 
 export const paymentMethods = {
   UPI: 'UPI',
@@ -10,21 +6,6 @@ export const paymentMethods = {
   CREDIT_CARD: 'Credit Card',
   NET_BANKING: 'Net Banking',
 }
-
-function readPaymentResponse(body) {
-  if (typeof body !== 'string' || !body) return body
-
-  try {
-    // Preserve the backend's decimal digits before JavaScript rounds large JSON numbers.
-    return JSON.parse(body, (field, value, context) =>
-      moneyFields.has(field) && typeof value === 'number' ? context?.source ?? String(value) : value,
-    )
-  } catch {
-    return body
-  }
-}
-
-export const paymentResponseConfig = { transformResponse: [readPaymentResponse] }
 
 export function toPaise(value) {
   const decimal = String(value).trim()

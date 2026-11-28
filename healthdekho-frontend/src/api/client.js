@@ -1,8 +1,12 @@
 import axios from 'axios'
 import { readToken, writeToken } from '../auth/session.js'
+import { moneyResponseConfig } from './moneyResponse.js'
+import { requestTimeout } from './requestFeedback.js'
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:8080',
+  timeout: requestTimeout(import.meta.env.VITE_API_TIMEOUT_MS),
+  ...moneyResponseConfig,
 })
 
 api.interceptors.request.use((config) => {
@@ -22,11 +26,3 @@ api.interceptors.response.use(undefined, (error) => {
   }
   return Promise.reject(error)
 })
-
-export function login(credentials) {
-  return api.post('/api/auth/login', credentials, { skipAuth: true })
-}
-
-export function registerCustomer(details) {
-  return api.post('/api/auth/register', details, { skipAuth: true })
-}

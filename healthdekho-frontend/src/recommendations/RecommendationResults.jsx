@@ -3,8 +3,8 @@ import RegisterPolicyLink from '../components/RegisterPolicyLink.jsx'
 import { formatLabel, formatMoney, formatTerm } from '../utils/insuranceDisplay.js'
 
 const columns = [
-  { field: 'rankOrder', label: 'Rank' },
   { field: 'productCode', label: 'Product Code' },
+  { field: 'rankOrder', label: 'Rank' },
   { field: 'policyName', label: 'Policy Name' },
   { field: 'policyType', label: 'Policy Type', format: formatLabel },
   { field: 'termMonths', label: 'Policy Term', format: formatTerm },
@@ -30,6 +30,14 @@ const columns = [
 
 export default function RecommendationResults({ labelledBy, recommendations }) {
   return recommendations.length
-    ? <DataTable labelledBy={labelledBy} columns={columns} rows={recommendations} rowId="productId" />
-    : <p className="recommendation-card-body recommendation-empty">No products were recommended for this request.</p>
+    ? (
+      <div className="recommendation-results">
+        <p className="recommendation-scroll-hint" id={`${labelledBy}-scroll-hint`}>
+          Scroll horizontally on smaller screens to compare all fields.
+        </p>
+        <DataTable labelledBy={labelledBy} describedBy={`${labelledBy}-scroll-hint`}
+          columns={columns} rows={recommendations} rowId="productId" stackOnMobile={false} />
+      </div>
+    )
+    : <p className="recommendation-card-body recommendation-empty" role="status">No products were recommended for this request.</p>
 }

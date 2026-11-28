@@ -1,32 +1,89 @@
-import { NavLink, Outlet } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, matchPath, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/context.js'
+import BrandLogo from '../components/BrandLogo.jsx'
+import Icon from '../components/Icon.jsx'
+import ProfileMenu from './ProfileMenu.jsx'
+import SiteFooter from './SiteFooter.jsx'
 
 export default function AppLayout({ pages }) {
   const { signOut } = useAuth()
+  const { key, pathname } = useLocation()
+  const [navigationKey, setNavigationKey] = useState(null)
+  const navigation = useRef(null)
+  const trigger = useRef(null)
+  const main = useRef(null)
+  const previousPath = useRef(pathname)
+  const navigationOpen = navigationKey === key
+  const currentPage = matchPath('/policies/register', pathname)
+    ? 'Register policy'
+    : pages.find(({ path }) => matchPath({ path, end: false }, pathname))?.title
+
+  useEffect(() => {
+    if (navigationOpen) {
+      const link = navigation.current?.querySelector('[aria-current="page"]')
+        ?? navigation.current?.querySelector('a')
+      link?.focus()
+    }
+  }, [navigationOpen])
+
+  useEffect(() => {
+    if (previousPath.current !== pathname) {
+      previousPath.current = pathname
+      main.current?.focus()
+    }
+  }, [pathname])
+
+  function closeNavigationWithEscape(event) {
+    if (navigationOpen && event.key === 'Escape') {
+      setNavigationKey(null)
+      trigger.current?.focus()
+    }
+  }
 
   return (
-    <div className="portal">
+    <div className="portal" onKeyDown={closeNavigationWithEscape}>
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <aside className="sidebar">
-        <NavLink to="/dashboard" className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          HealthDekho
-        </NavLink>
-        <nav aria-label="Main navigation">
-          {pages.map(({ path, title }) => (
-            <NavLink key={path} to={path} className="nav-link" end>{title}</NavLink>
+      <header className="portal-header">
+        <div className="portal-header-start">
+          <button
+            className="navigation-toggle"
+            type="button"
+            ref={trigger}
+            aria-label={navigationOpen ? 'Close navigation' : 'Open navigation'}
+            aria-controls="main-navigation"
+            aria-expanded={navigationOpen}
+            onClick={() => setNavigationKey(navigationOpen ? null : key)}
+          >
+            <Icon name={navigationOpen ? 'close' : 'menu'} />
+          </button>
+          <Link to="/dashboard" className="portal-mobile-brand" onClick={() => setNavigationKey(null)}>
+            <BrandLogo />
+          </Link>
+          <span className="portal-location">{currentPage}</span>
+        </div>
+        <ProfileMenu signOut={signOut} />
+      </header>
+      <aside className={navigationOpen ? 'sidebar sidebar--open' : 'sidebar'}>
+        <Link to="/dashboard" className="sidebar-brand"><BrandLogo onDark /></Link>
+        <nav id="main-navigation" aria-label="Main navigation" ref={navigation}>
+          {pages.map(({ path, title, icon }) => (
+            <NavLink key={path} to={path} className="nav-link" end onClick={event => {
+              if (navigationOpen) {
+                setNavigationKey(null)
+                if (event.currentTarget.getAttribute('aria-current') === 'page') main.current?.focus()
+              }
+            }}>
+              <Icon name={icon} />
+              {title}
+            </NavLink>
           ))}
         </nav>
       </aside>
-      <div className="portal-main">
-        <header className="portal-header">
-          <span>Customer portal</span>
-          <button className="secondary-button" type="button" onClick={signOut}>Sign out</button>
-        </header>
-        <main className="portal-content" id="main-content">
-          <Outlet />
-        </main>
-      </div>
+      <main className="portal-content" id="main-content" ref={main} tabIndex={-1}>
+        <div className="portal-content-inner"><Outlet /></div>
+      </main>
+      <SiteFooter />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { login } from '../api/client.js'
+import { api } from '../api/client.js'
+import { isText } from '../api/responseValidation.js'
 import { AuthContext } from './context.js'
 import { readToken, sessionChangeEvent, writeToken } from './session.js'
 
@@ -14,9 +15,10 @@ export default function AuthProvider({ children }) {
     return () => window.removeEventListener(sessionChangeEvent, syncToken)
   }, [])
 
-  async function signIn(credentials) {
-    const { data } = await login(credentials)
-    if (typeof data?.accessToken !== 'string' || !data.accessToken.trim()) {
+  async function signIn(credentials, signal) {
+    const { status, data } = await api.post('/api/auth/login', credentials, { skipAuth: true, signal })
+    if (signal?.aborted) return
+    if (status !== 200 || !isText(data?.accessToken)) {
       throw new Error('The sign-in response did not include an access token.')
     }
     writeToken(data.accessToken)

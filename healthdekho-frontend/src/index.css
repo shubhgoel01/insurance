@@ -1,41 +1,35 @@
 :root {
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  line-height: 1.5;
-  color: #16263a;
-  background: #f3f5f8;
+  font-family: var(--font-sans);
+  line-height: var(--line-body);
+  color: var(--text);
+  background: var(--background);
   color-scheme: light;
   font-synthesis: none;
-  --navy: #112a47;
-  --teal: #087568;
-  --border: #dce3ea;
-  --muted: #506378;
-  --surface: #fff;
-  --shadow: 0 12px 28px #112a4710;
 }
 
 * { box-sizing: border-box; }
 
 body { margin: 0; }
 
-a { color: var(--teal); }
+a { color: var(--link); }
 
-button, input { font: inherit; }
+button, input, select, textarea { font: inherit; }
 
 button { cursor: pointer; }
 
-button:disabled { cursor: wait; opacity: .72; }
+button:disabled { cursor: default; opacity: .65; }
 
 h1, p { margin: 0; }
 
 h1 {
   color: var(--navy);
-  font-size: clamp(1.75rem, 4vw, 2.35rem);
-  font-weight: 700;
+  font-size: var(--text-page);
+  font-weight: var(--weight-bold);
   letter-spacing: -.035em;
-  line-height: 1.15;
+  line-height: var(--line-tight);
 }
 
 :focus-visible {
-  outline: 3px solid #158675;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }

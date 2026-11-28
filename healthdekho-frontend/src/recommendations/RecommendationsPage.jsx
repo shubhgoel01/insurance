@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client.js'
+import { isRequestTimeout } from '../api/requestFeedback.js'
+import { InvalidResponseError } from '../api/responseValidation.js'
+import { useApiRead } from '../api/useApiRead.js'
+import Icon from '../components/Icon.jsx'
+import PageHeader from '../components/PageHeader.jsx'
+import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
+import { useCustomerProfile } from '../profile/useCustomerProfile.js'
 import { formatTerm } from '../utils/insuranceDisplay.js'
 import RecommendationForm from './RecommendationForm.jsx'
 import RecommendationResults from './RecommendationResults.jsx'
+import { readRecommendations, recommendationGenerationError, requestRecommendations } from './recommendationApi.js'
 import './RecommendationsPage.css'
 
-const recommendationEndpoint = '/api/recommendations'
 const loading = { status: 'loading' }
 const dateTime = new Intl.DateTimeFormat('en-IN', {
   dateStyle: 'medium',
@@ -13,47 +20,9 @@ const dateTime = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 })
 
-function useRecommendationRead(endpoint) {
-  const [result, setResult] = useState(loading)
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    api.get(endpoint, { signal: controller.signal })
-      .then(({ data }) => {
-        if (!controller.signal.aborted) setResult({ status: 'ready', data })
-      })
-      .catch(error => {
-        if (!controller.signal.aborted) setResult({ status: 'error', httpStatus: error.response?.status })
-      })
-
-    return () => controller.abort()
-  }, [endpoint, attempt])
-
-  function reload() {
-    setResult(loading)
-    setAttempt(previous => previous + 1)
-  }
-
-  return { ...result, reload }
-}
-
-function generationError(error) {
-  const { status, data } = error.response ?? {}
-  if (status === 400) {
-    return {
-      status: 'error',
-      message: data?.detail || 'Check your recommendation inputs and try again.',
-      errors: data?.errors,
-    }
-  }
-
-  const message = {
-    502: 'The recommendation provider could not return usable results. Please try again.',
-    503: 'The recommendation service is currently unavailable. Please try again later.',
-  }[status] || 'Could not generate recommendations. Please try again.'
-  return { status: 'error', message }
+function useRecommendationRead(requestId) {
+  return useApiRead(readRecommendations, requestId, requestId
+    ? 'Could not load this recommendation.' : 'Could not load recommendation history.')
 }
 
 function RequestedAt({ value }) {
@@ -73,15 +42,22 @@ function RecommendationHistory({ history, selectedId, onOpen }) {
   return (
     <section className="recommendation-card" aria-labelledby="history-title">
       <div className="recommendation-card-body">
-        <h2 id="history-title">Recommendation history</h2>
+        <header className="recommendation-panel-header">
+          <span className="recommendation-panel-icon"><Icon name="history" /></span>
+          <div>
+            <h2 id="history-title" tabIndex={-1}>Recommendation history</h2>
+            <p className="recommendation-hint">Open a saved request to see the plans and reasons.</p>
+          </div>
+        </header>
         {history.status === 'loading' && <p className="recommendation-hint" role="status">Loading history…</p>}
         {history.status === 'error' && (
-          <LoadError onRetry={history.reload}>Could not load recommendation history.</LoadError>
+          <LoadError onRetry={history.retry}>{history.message}</LoadError>
         )}
-        {history.status === 'ready' && (history.data.length ? (
+        <SkippedRecordsNotice count={history.data?.skipped} />
+        {history.status === 'ready' && (history.data.items.length ? (
           <ul className="recommendation-history">
-            {history.data.map(({ requestId, requestedAt, calculatedAge }) => (
-              <li key={requestId}>
+            {history.data.items.map(({ requestId, requestedAt, calculatedAge }) => (
+              <li key={requestId} className={selectedId === requestId ? 'recommendation-history-selected' : undefined}>
                 <div>
                   <RequestedAt value={requestedAt} />
                   <p className="recommendation-hint">Calculated age: {calculatedAge}</p>
@@ -91,21 +67,21 @@ function RecommendationHistory({ history, selectedId, onOpen }) {
                   className="secondary-button"
                   aria-label={`Open request from ${dateTime.format(new Date(requestedAt))}`}
                   aria-expanded={selectedId === requestId}
-                  onClick={() => onOpen(requestId)}
+                  onClick={event => onOpen(requestId, event.currentTarget)}
                 >
-                  Open
+                  View details
                 </button>
               </li>
             ))}
           </ul>
-        ) : <p className="recommendation-hint">You have no saved recommendations yet.</p>)}
+        ) : <p className="recommendation-hint" role="status">You have no saved recommendations yet.</p>)}
       </div>
     </section>
   )
 }
 
 function SavedRecommendation({ requestId, onClose }) {
-  const detail = useRecommendationRead(`${recommendationEndpoint}/${encodeURIComponent(requestId)}`)
+  const detail = useRecommendationRead(requestId)
   const heading = useRef(null)
 
   useEffect(() => { heading.current?.focus() }, [])
@@ -125,16 +101,20 @@ function SavedRecommendation({ requestId, onClose }) {
   ] : []
 
   return (
-    <section className="recommendation-card" aria-labelledby="saved-recommendation-title">
+    <section className="recommendation-card recommendation-result-card" aria-labelledby="saved-recommendation-title">
       <div className="recommendation-card-body">
         <div className="recommendation-card-heading">
-          <h2 id="saved-recommendation-title" ref={heading} tabIndex={-1}>Saved recommendation</h2>
+          <div className="recommendation-panel-heading">
+            <span className="recommendation-panel-icon"><Icon name="history" /></span>
+            <h2 id="saved-recommendation-title" ref={heading} tabIndex={-1}>Saved recommendation</h2>
+          </div>
           <button type="button" className="secondary-button" onClick={onClose}>Close</button>
         </div>
         {detail.status === 'loading' && <p className="recommendation-hint" role="status">Loading saved recommendation…</p>}
         {detail.status === 'error' && (detail.httpStatus === 404
-          ? <LoadError>This saved recommendation is unavailable.</LoadError>
-          : <LoadError onRetry={detail.reload}>Could not load this saved recommendation.</LoadError>)}
+          ? <LoadError onRetry={detail.retry}>This saved recommendation is unavailable.</LoadError>
+          : <LoadError onRetry={detail.retry}>{detail.message}</LoadError>)}
+        <SkippedRecordsNotice count={info?.skipped} />
         {info && (
           <dl className="recommendation-details">
             {fields.map(([label, value]) => (
@@ -149,12 +129,18 @@ function SavedRecommendation({ requestId, onClose }) {
 }
 
 export default function RecommendationsPage() {
-  const history = useRecommendationRead(recommendationEndpoint)
+  const profile = useCustomerProfile()
+  const history = useRecommendationRead()
   const [result, setResult] = useState({ status: 'idle' })
   const [selectedId, setSelectedId] = useState(null)
   const pending = useRef(null)
+  const historyTrigger = useRef(null)
+  const resultsHeading = useRef(null)
 
   useEffect(() => () => pending.current?.abort(), [])
+  useEffect(() => {
+    if (result.status === 'ready' && document.activeElement === document.body) resultsHeading.current?.focus()
+  }, [result.status])
 
   async function generate(inputs) {
     if (pending.current) return
@@ -163,35 +149,61 @@ export default function RecommendationsPage() {
     setResult(loading)
 
     try {
-      const { data } = await api.post(recommendationEndpoint, inputs, { signal: controller.signal })
+      const data = await requestRecommendations(api, inputs, controller.signal)
       if (controller.signal.aborted) return
       setResult({ status: 'ready', data })
-      history.reload()
+      history.retry()
     } catch (error) {
-      if (!controller.signal.aborted) setResult(generationError(error))
+      if (!controller.signal.aborted) {
+        setResult(recommendationGenerationError(error))
+        if (isRequestTimeout(error) || error instanceof InvalidResponseError) history.retry()
+      }
     } finally {
       pending.current = null
     }
   }
 
+  function openSavedRecommendation(requestId, trigger) {
+    historyTrigger.current = trigger
+    setSelectedId(requestId)
+  }
+
+  function closeSavedRecommendation() {
+    setSelectedId(null)
+    if (historyTrigger.current?.isConnected) historyTrigger.current.focus()
+    else document.getElementById('history-title')?.focus()
+  }
+
   return (
     <div className="recommendations-page">
-      <h1>Recommendations</h1>
-      <div className="recommendation-workspace">
-        <RecommendationForm result={result} onGenerate={generate} />
-        <RecommendationHistory history={history} selectedId={selectedId} onOpen={setSelectedId} />
+      <div className="recommendation-banner">
+        <PageHeader
+          title="AI Insurance Recommendations"
+          description="Find available insurance plans based on your preferences and see why each plan was recommended."
+        />
+        <span className="recommendation-banner-icon"><Icon name="recommendations" /></span>
       </div>
-      {selectedId && (
-        <SavedRecommendation key={selectedId} requestId={selectedId} onClose={() => setSelectedId(null)} />
-      )}
+      <div className="recommendation-workspace">
+        <RecommendationForm profile={profile} result={result} onGenerate={generate} />
+        <RecommendationHistory history={history} selectedId={selectedId} onOpen={openSavedRecommendation} />
+      </div>
       {result.status === 'ready' && (
-        <section className="recommendation-card" aria-labelledby="new-recommendations-title">
-          <div className="recommendation-card-body">
-            <h2 id="new-recommendations-title">Your recommendations</h2>
-            <p className="recommendation-hint" role="status">Calculated age: {result.data.calculatedAge}</p>
-          </div>
+        <section className="recommendation-card recommendation-result-card" aria-labelledby="new-recommendations-title">
+          <header className="recommendation-card-body recommendation-result-heading">
+            <div className="recommendation-panel-heading">
+              <span className="recommendation-panel-icon"><Icon name="recommendations" /></span>
+              <h2 id="new-recommendations-title" ref={resultsHeading} tabIndex={-1}>Your recommendations</h2>
+            </div>
+            <p className="recommendation-age" role="status">Calculated age: {result.data.calculatedAge}</p>
+          </header>
+          {result.data.skipped > 0 && (
+            <div className="recommendation-card-body"><SkippedRecordsNotice count={result.data.skipped} /></div>
+          )}
           <RecommendationResults labelledBy="new-recommendations-title" recommendations={result.data.recommendations} />
         </section>
+      )}
+      {selectedId && (
+        <SavedRecommendation key={selectedId} requestId={selectedId} onClose={closeSavedRecommendation} />
       )}
     </div>
   )

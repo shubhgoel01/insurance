@@ -1,10 +1,10 @@
+import { isPolicyNumber } from '../api/responseValidation.js'
 import { toPaise } from './paymentAmounts.js'
 
-const policyNumberPattern = /^HDP-[0-9]{4}-[0-9]{4,}$/
 const selectableStatuses = new Set(['PENDING', 'PARTIALLY_PAID', 'OVERDUE'])
 
 export function validPolicyNumber(number) {
-  return policyNumberPattern.test(number.trim())
+  return typeof number === 'string' && isPolicyNumber(number.trim())
 }
 
 export function canSelect(row) {

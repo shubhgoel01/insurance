@@ -1,5 +1,9 @@
 # React + Vite
 
+## HealthDekho API timeout
+
+Requests default to a 30-second timeout. Set `VITE_API_TIMEOUT_MS` to a positive integer in the frontend's Vite environment to change the limit, then restart Vite or rebuild the frontend. Read requests that time out can be retried from the page. A timed-out registration or payment needs confirmation before another submission.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

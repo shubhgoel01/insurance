@@ -24,40 +24,8 @@
 .payment-card h2 { font-size: 1.2rem; }
 .payment-card h3 { margin: 1.25rem 0 0; font-size: 1rem; }
 
-.payment-card-heading,
-.payment-search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem 1rem;
-}
-
-.payment-card-heading {
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: .85rem;
-}
-
-.payment-card-heading h2 { margin: 0; }
-.payment-search { align-items: end; }
-.payment-search .form-field { flex: 0 1 23rem; }
-
-.payment-summary-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  gap: .85rem 1.25rem;
-  margin: 0;
-}
-
-.payment-summary-fields dt {
-  color: var(--muted);
-  font-size: .875rem;
-  font-weight: 650;
-}
-
-.payment-summary-fields dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
 .payment-muted { color: var(--muted); }
 .payment-error { color: #90232d; }
-.payment-alert { margin: 0; }
 
 .payment-history-pagination {
   display: flex;
@@ -67,60 +35,10 @@
   justify-content: flex-end;
 }
 
-.payment-badge {
-  display: inline-block;
-  padding: .18rem .55rem;
-  border-radius: 1rem;
-  font-size: .8rem;
-  font-weight: 650;
-}
-
-.payment-badge--success { background: #e1f4ed; color: #196147; }
-.payment-badge--partial { background: #fff3d6; color: #674900; }
-.payment-badge--overdue { background: #fff1f0; color: #90232d; }
-.payment-badge--neutral { background: #edf1f5; color: #34485e; }
-
 .payment-card input[type='checkbox'] {
   width: 1.1rem;
   height: 1.1rem;
   accent-color: var(--teal);
-}
-
-.payment-form-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  align-items: end;
-  gap: 1rem;
-  min-width: 0;
-  margin: 1rem 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.payment-form-fields select {
-  width: 100%;
-  min-height: 2.8rem;
-  padding: .55rem .7rem;
-  border: 1px solid #aebcca;
-  border-radius: .45rem;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
-}
-
-.payment-form-fields button:disabled { cursor: default; }
-
-.payment-total { display: grid; gap: .35rem; }
-.payment-total label { font-weight: 600; }
-
-.payment-total output {
-  min-height: 2.8rem;
-  padding: .55rem .7rem;
-  border-radius: .45rem;
-  background: #edf8f6;
-  color: var(--navy);
-  font-weight: 650;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 720px) {

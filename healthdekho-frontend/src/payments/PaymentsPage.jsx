@@ -1,35 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client.js'
-import { formatMoney } from '../utils/insuranceDisplay.js'
+import { readPolicies } from '../api/insuranceReads.js'
+import { requireResponse } from '../api/responseValidation.js'
+import { useApiRead } from '../api/useApiRead.js'
+import Feedback from '../components/Feedback.jsx'
+import Icon from '../components/Icon.jsx'
+import PageHeader from '../components/PageHeader.jsx'
+import SkippedRecordsNotice from '../components/SkippedRecordsNotice.jsx'
+import { PaymentCheckout, PaymentHeading, PaymentPolicyPicker } from './PaymentControls.jsx'
 import { InstallmentSchedule, PaymentHistory, PaymentReceipt, PolicySummary } from './PaymentDetails.jsx'
-import { fromPaise, paymentBody, paymentMethods, paymentResponseConfig, toPaise } from './paymentAmounts.js'
+import { fromPaise, paymentMethods, toPaise } from './paymentAmounts.js'
+import { readPayment, submitPayment } from './paymentApi.js'
+import { isPolicyPaymentDetails, validateInstallments, validatePaymentHistory } from './paymentResponses.js'
 import { canSelect, nextSelection, selectedInstallments, selectedTotal, validPolicyNumber } from './paymentSelection.js'
 import './PaymentsPage.css'
+import './PremiumPayments.css'
 
 const loading = { status: 'loading' }
 const emptyReads = { policy: loading, schedule: loading, history: loading }
-const policyNumberError = 'Enter a policy number in the format HDP-2026-0001.'
-const uncertainMessage = 'Payment could not be confirmed. Refresh payment state and history, then check Payment History before trying again.'
 
-function errorMessage(error, fallback) {
-  const { status, data } = error.response ?? {}
-  if (status === 404) return 'Policy not found.'
-  if (typeof data?.detail === 'string' && data.detail) return data.detail
-  if (status === 503) return 'The policy payment service is temporarily unavailable. Please try again later.'
-  return fallback
-}
-
-async function readPayment(path, config, isValid, fallback) {
-  try {
-    const { data } = await api.get(path, config)
-    return isValid(data) ? { status: 'ready', data } : { status: 'error', message: fallback }
-  } catch (error) {
-    return { status: 'error', message: errorMessage(error, fallback) }
-  }
-}
-
-function usePaymentReads(basePath) {
+function usePaymentReads(basePath, policyNumber) {
   const [reads, setReads] = useState(emptyReads)
   const [version, setVersion] = useState(0)
   const activeRead = useRef(null)
@@ -37,29 +28,30 @@ function usePaymentReads(basePath) {
   useEffect(() => {
     const controller = new AbortController()
     activeRead.current = controller
-    const config = { ...paymentResponseConfig, signal: controller.signal }
+    const { signal } = controller
 
     function setRead(key, result) {
-      if (!controller.signal.aborted) setReads(previous => ({ ...previous, [key]: result }))
+      if (!signal.aborted) setReads(previous => ({ ...previous, [key]: result }))
     }
 
     async function load() {
-      const policy = await readPayment(basePath, config, data => Boolean(data?.policyNumber), 'Could not load the policy.')
-      if (controller.signal.aborted) return
+      const policy = await readPayment(api, basePath, signal, data => requireResponse(data,
+        value => isPolicyPaymentDetails(value) && value.policyNumber === policyNumber), 'Could not load the policy.')
+      if (signal.aborted) return
       setRead('policy', policy)
       if (policy.status !== 'ready') return
 
       await Promise.all([
-        readPayment(`${basePath}/installments`, config, Array.isArray, 'Could not load the installment schedule.')
+        readPayment(api, `${basePath}/installments`, signal, validateInstallments, 'Could not load installments.')
           .then(result => setRead('schedule', result)),
-        readPayment(`${basePath}/payments`, config, Array.isArray, 'Could not load payment history.')
+        readPayment(api, `${basePath}/payments`, signal, validatePaymentHistory, 'Could not load payment history.')
           .then(result => setRead('history', result)),
       ])
     }
 
     load()
     return () => controller.abort()
-  }, [basePath, version])
+  }, [basePath, policyNumber, version])
 
   function refresh() {
     activeRead.current?.abort()
@@ -70,52 +62,44 @@ function usePaymentReads(basePath) {
   return { reads, version, refresh }
 }
 
-function PaymentSearch({ policyNumber, onSearch }) {
-  const [value, setValue] = useState(policyNumber)
-  const [error, setError] = useState(policyNumber && !validPolicyNumber(policyNumber) ? policyNumberError : '')
+function ReadState({ result, loadingText, onRetry, retryDisabled }) {
+  if (result.status === 'ready') return null
+  return result.status === 'loading'
+    ? <Feedback>{loadingText}</Feedback>
+    : (
+      <>
+        <Feedback tone="error">{result.message}</Feedback>
+        {onRetry && (
+          <button type="button" className="secondary-button" disabled={retryDisabled} onClick={onRetry}>Try again</button>
+        )}
+      </>
+    )
+}
 
-  function search(event) {
-    event.preventDefault()
-    const number = value.trim()
-    if (!number) {
-      setError('Enter a policy number.')
-      return
-    }
-    if (!validPolicyNumber(number)) {
-      setError(policyNumberError)
-      return
-    }
-    setError('')
-    setValue(number)
-    onSearch(number)
+function SubmissionNotice({ submission, mustRefresh, refreshing, onRefresh }) {
+  const notice = useRef(null)
+  useEffect(() => {
+    if (submission.status === 'error' || submission.status === 'uncertain') notice.current?.focus()
+  }, [submission])
+
+  if (submission.status === 'error') {
+    return <div ref={notice} tabIndex={-1}><Feedback tone="error">{submission.message}</Feedback></div>
   }
+  if (submission.status !== 'uncertain') return null
 
-  return (
-    <section className="payment-card payment-card-body" aria-labelledby="payment-search-title">
-      <h2 id="payment-search-title">Find a policy</h2>
-      <form className="payment-search" onSubmit={search}>
-        <div className="form-field">
-          <label htmlFor="payment-policy-number">Policy number</label>
-          <input id="payment-policy-number" value={value} onChange={event => setValue(event.target.value)}
-            aria-invalid={Boolean(error)} aria-describedby={error ? 'payment-policy-error' : undefined} />
-          {error && <p className="field-error" id="payment-policy-error" role="alert">{error}</p>}
-        </div>
-        <button className="primary-button" type="submit">Find policy</button>
-      </form>
-    </section>
+  return mustRefresh ? (
+    <div className="premium-uncertain" ref={notice} tabIndex={-1}>
+      <Feedback tone="error">We couldn’t confirm this payment. Refresh the policy and review its payment history before trying again.</Feedback>
+      <button className="secondary-button" type="button" disabled={refreshing} onClick={onRefresh}>Refresh and check payment</button>
+    </div>
+  ) : (
+    <Feedback tone="warning">Payment state and history refreshed. Check the transactions for this policy before making another payment.</Feedback>
   )
 }
 
-function ReadState({ result, loadingText }) {
-  if (result.status === 'ready') return null
-  return result.status === 'loading'
-    ? <p className="payment-muted" role="status">{loadingText}</p>
-    : <p className="payment-error" role="alert">{result.message}</p>
-}
-
-function PolicyPayments({ policyNumber }) {
+function PolicyPayments({ policyNumber, coverage, locked, onSubmittingChange }) {
   const basePath = `/api/policies/by-number/${encodeURIComponent(policyNumber)}`
-  const { reads, version, refresh } = usePaymentReads(basePath)
+  const { reads, version, refresh } = usePaymentReads(basePath, policyNumber)
   const [selectedThrough, setSelectedThrough] = useState(null)
   const [editedAmount, setEditedAmount] = useState(null)
   const [paymentMethod, setPaymentMethod] = useState('')
@@ -125,18 +109,20 @@ function PolicyPayments({ policyNumber }) {
   useEffect(() => () => pending.current?.abort(), [])
 
   const { policy, schedule, history } = reads
-  const installments = schedule.data ?? []
+  const installments = schedule.data?.items ?? []
   const selectedRows = selectedInstallments(installments, selectedThrough)
   const installmentNumbers = selectedRows.map(row => row.installmentNumber)
   const payable = selectedTotal(selectedRows)
+  const penalties = selectedRows.reduce((total, row) => total + toPaise(row.applicablePenalty), 0n)
   const amount = editedAmount ?? (payable > 0n ? fromPaise(payable) : '')
   const submitting = submission.status === 'submitting'
   const reviewing = submission.status === 'uncertain'
   const mustRefresh = reviewing && (version === submission.version
-    || Object.values(reads).some(read => read.status !== 'ready'))
+    || Object.values(reads).some(read => read.status !== 'ready') || history.data.skipped > 0)
   const loadingReads = policy.status === 'loading' || (policy.status === 'ready'
     && (schedule.status === 'loading' || history.status === 'loading'))
-  const blocked = submitting || loadingReads || mustRefresh
+  const blocked = locked || loadingReads || mustRefresh
+  const hasEligible = installments.some(canSelect)
 
   function clearSelection() {
     setSelectedThrough(null)
@@ -166,112 +152,82 @@ function PolicyPayments({ policyNumber }) {
 
     const controller = new AbortController()
     pending.current = controller
+    onSubmittingChange(true)
     setSubmission({ status: 'submitting' })
 
     try {
-      const { status, data } = await api.post(`${basePath}/payments`, paymentBody(installmentNumbers, paise, paymentMethod), {
-        ...paymentResponseConfig,
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-      })
+      const outcome = await submitPayment(api, policyNumber, installmentNumbers, paise, paymentMethod, controller.signal)
       if (controller.signal.aborted) return
-      if (status !== 201 || data?.policyNumber !== policy.data.policyNumber || !Array.isArray(data.allocations)) {
-        setSubmission({ status: 'uncertain', version })
-        return
-      }
-      setSubmission({ status: 'success', receipt: data })
-      clearSelection()
-      refresh()
-    } catch (error) {
-      if (controller.signal.aborted) return
-      if (!error.response) {
-        setSubmission({ status: 'uncertain', version })
-        return
-      }
-      setSubmission({ status: 'error', message: errorMessage(error, 'Could not submit payment. Please try again.') })
-      if ([404, 409].includes(error.response.status)) {
+      setSubmission({ ...outcome, version })
+      if (outcome.status === 'success' || [404, 409].includes(outcome.httpStatus)) {
         clearSelection()
         refresh()
       }
     } finally {
       pending.current = null
+      onSubmittingChange(false)
     }
   }
 
   return (
     <>
+      {submission.receipt && <PaymentReceipt receipt={submission.receipt} />}
+      <SubmissionNotice submission={submission} mustRefresh={mustRefresh} refreshing={loadingReads} onRefresh={refreshPaymentState} />
       <section className="payment-card payment-card-body" aria-labelledby="payment-summary-title">
-        <div className="payment-card-heading">
-          <h2 id="payment-summary-title">Policy summary</h2>
-          <button type="button" className="secondary-button" disabled={loadingReads || submitting} onClick={refreshPaymentState}>
-            Refresh payment state
+        <div className="premium-section-top">
+          <PaymentHeading id="payment-summary-title" icon="products">Policy summary</PaymentHeading>
+          <button type="button" className="secondary-button" disabled={loadingReads || locked} onClick={refreshPaymentState}>
+            <Icon name="history" /> Refresh payment state
           </button>
         </div>
         <ReadState result={policy} loadingText="Loading policy details…" />
-        {policy.status === 'ready' && <PolicySummary policy={policy.data} />}
+        {policy.status === 'ready' && <PolicySummary policy={policy.data} coverage={coverage} />}
       </section>
-      {submission.receipt && <PaymentReceipt receipt={submission.receipt} />}
-      {submission.status === 'error' && <p className="notice notice-error payment-alert" role="alert">{submission.message}</p>}
-      {reviewing && (mustRefresh
-        ? <p className="notice notice-error payment-alert" role="alert">{uncertainMessage}</p>
-        : <p className="notice notice-success payment-alert" role="status">Payment state and history refreshed. Review Payment History before submitting again.</p>)}
       {policy.status === 'ready' && (
         <>
-          <section className="payment-card" aria-labelledby="payment-schedule-title">
+          <section className="payment-card premium-schedule" aria-labelledby="payment-schedule-title">
             <div className="payment-card-body">
-              <h2 id="payment-schedule-title">Installment schedule</h2>
-              <ReadState result={schedule} loadingText="Loading installments…" />
+              <PaymentHeading id="payment-schedule-title" icon="history">Installment schedule</PaymentHeading>
+              <ReadState result={schedule} loadingText="Loading installments…"
+                onRetry={refreshPaymentState} retryDisabled={locked || loadingReads} />
               {schedule.status === 'ready' && installments.length === 0
-                && <p className="payment-muted" role="status">No installments are scheduled for this policy.</p>}
-              {schedule.status === 'ready' && installments.length > 0 && !installments.some(canSelect)
-                && <p className="payment-muted" role="status">No installments are available to select for payment.</p>}
-              {installments.some(canSelect) && <p className="payment-muted">Selecting an installment also selects earlier installments with outstanding premium.</p>}
+                && <Feedback>No installments are scheduled for this policy.</Feedback>}
+              {installments.length > 0 && !hasEligible
+                && <Feedback>No installments are available to select for payment.</Feedback>}
+              {hasEligible && (
+                <div className="premium-schedule-help">
+                  <p>Choosing a later installment also selects any earlier installments with outstanding premium.</p>
+                  <a className="text-link" href="#payment-form-title">Review payment selection</a>
+                </div>
+              )}
+              {installments.length > 0 && (
+                <p className="premium-scroll-hint" id="payment-schedule-scroll">Scroll horizontally to see all schedule columns.</p>
+              )}
             </div>
             {installments.length > 0 && (
-              <InstallmentSchedule
-                installments={installments}
-                selected={installmentNumbers}
-                onToggle={toggleInstallment}
-                canSelect={canSelect}
-                disabled={blocked}
-              />
+              <InstallmentSchedule installments={installments} selected={installmentNumbers}
+                onToggle={toggleInstallment} canSelect={canSelect} disabled={blocked} />
             )}
           </section>
-          {installments.some(canSelect) && (
-            <section className="payment-card payment-card-body" aria-labelledby="payment-form-title">
-              <h2 id="payment-form-title">Submit a payment</h2>
-              <p className="payment-muted">Payments are simulated. No money is transferred.</p>
-              <form onSubmit={pay} aria-busy={submitting}>
-                <fieldset className="payment-form-fields" disabled={blocked}>
-                  <div className="payment-total">
-                    <label htmlFor="selected-payment-total">Total payable for selected installments</label>
-                    <output id="selected-payment-total">{formatMoney(fromPaise(payable))}</output>
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="payment-amount">Amount to pay (INR)</label>
-                    <input id="payment-amount" inputMode="decimal" value={amount} onChange={event => setEditedAmount(event.target.value)} required />
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="payment-method">Payment method</label>
-                    <select id="payment-method" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)} required>
-                      <option value="">Select a payment method</option>
-                      {Object.entries(paymentMethods).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-                    </select>
-                  </div>
-                  <button className="primary-button" type="submit" disabled={!selectedRows.length}>
-                    {submitting ? 'Submitting…' : 'Submit payment'}
-                  </button>
-                </fieldset>
-              </form>
-            </section>
+          {hasEligible && (
+            <PaymentCheckout installments={installmentNumbers} payable={payable} penalties={penalties}
+              amount={amount} onAmountChange={setEditedAmount} method={paymentMethod} onMethodChange={setPaymentMethod}
+              onSubmit={pay} blocked={blocked} submitting={submitting} />
           )}
           <section className="payment-card" aria-labelledby="payment-history-title">
             <div className="payment-card-body">
-              <h2 id="payment-history-title">Payment history</h2>
-              <p className="payment-muted">History shows payment dates. Use the payment receipt for processing times and installment numbers.</p>
-              <ReadState result={history} loadingText="Loading payment history…" />
+              <div className="premium-section-top">
+                <PaymentHeading id="payment-history-title" icon="history"
+                  description="Review recorded transactions for this policy.">
+                  Policy payment history
+                </PaymentHeading>
+                <Link to="/payment-history" className="text-link">View all payment history</Link>
+              </div>
+              <ReadState result={history} loadingText="Loading payment history…"
+                onRetry={refreshPaymentState} retryDisabled={locked || loadingReads} />
+              <SkippedRecordsNotice count={history.data?.skipped} />
             </div>
-            {history.status === 'ready' && <PaymentHistory entries={history.data} />}
+            {history.status === 'ready' && <PaymentHistory entries={history.data.items} />}
           </section>
         </>
       )}
@@ -281,13 +237,26 @@ function PolicyPayments({ policyNumber }) {
 
 export default function PaymentsPage() {
   const [query, setQuery] = useSearchParams()
+  const [locked, setLocked] = useState(false)
+  const policies = useApiRead(readPolicies, undefined, 'Could not load your policies.')
   const policyNumber = query.get('policyNumber')?.trim() ?? ''
+  const coverage = policies.data?.items.find(policy => policy.policyNumber === policyNumber)
+
+  function selectPolicy(number) {
+    if (!locked && number !== policyNumber) setQuery({ policyNumber: number })
+  }
 
   return (
-    <div className="payments-page">
-      <h1>Payments</h1>
-      <PaymentSearch key={`search-${policyNumber}`} policyNumber={policyNumber} onSearch={number => setQuery({ policyNumber: number })} />
-      {validPolicyNumber(policyNumber) && <PolicyPayments key={`policy-${policyNumber}`} policyNumber={policyNumber} />}
+    <div className="payments-page premium-payments">
+      <div className="premium-banner">
+        <PageHeader title="Premium Payments" description="Review your installments, make a payment, and keep track of your receipts." />
+        <span className="premium-banner-icon"><Icon name="payments" /></span>
+      </div>
+      <PaymentPolicyPicker policyNumber={policyNumber} policies={policies} onSelect={selectPolicy} disabled={locked} />
+      {validPolicyNumber(policyNumber) && (
+        <PolicyPayments key={policyNumber} policyNumber={policyNumber} coverage={coverage}
+          locked={locked} onSubmittingChange={setLocked} />
+      )}
     </div>
   )
 }
